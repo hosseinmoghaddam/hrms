@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/erpnext_api.dart';
+import '../services/auth_storage.dart';
 import 'task_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -31,14 +32,14 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     // صفحات مربوط به هر تب (به ترتیب از راست به چپ)
     final pages = <Widget>[
-      _UserPage(user: widget.user),
+      _UserPage(user: widget.user, site: widget.site, cookie: widget.cookie),
       _ProjectsPage(
         site: widget.site,
         cookie: widget.cookie,
       ),
       const _TimePage(),
       _TasksPage(site: widget.site, cookie: widget.cookie),
-      _ReportsPage(),
+      const _ReportsPage(),
     ];
 
     return Directionality(
@@ -82,9 +83,51 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 // تب «کاربر» – نمایش اطلاعات کاربر
-class _UserPage extends StatelessWidget {
+class _UserPage extends StatefulWidget {
   final String? user;
-  const _UserPage({this.user});
+  final String? site;
+  final String? cookie;
+
+  const _UserPage({this.user, this.site, this.cookie});
+
+  @override
+  State<_UserPage> createState() => _UserPageState();
+}
+
+class _UserPageState extends State<_UserPage> {
+  bool _isLoggingOut = false;
+
+  Future<void> _handleLogout() async {
+    setState(() {
+      _isLoggingOut = true;
+    });
+
+    try {
+      // Call API logout
+      if (widget.site != null && widget.cookie != null) {
+        await ErpNextApi.logout(widget.site!, widget.cookie!);
+      }
+
+      // Clear stored session/token
+      await AuthStorage.clearActiveSession();
+
+      if (!mounted) return;
+
+      // Navigate to login screen
+      Navigator.of(context).pushReplacementNamed('/');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('خطا در خروج: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoggingOut = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +148,7 @@ class _UserPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('نام کاربر: ${user ?? 'نامشخص'}',
+                  Text('نام کاربر: ${widget.user ?? 'نامشخص'}',
                       textAlign: TextAlign.right),
                   const SizedBox(height: 8),
                   const Text('ایمیل: -', textAlign: TextAlign.right),
@@ -117,12 +160,15 @@ class _UserPage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
-            onPressed: () {
-              // بازگشت به صفحه لاگین
-              Navigator.of(context).pushReplacementNamed('/');
-            },
-            icon: const Icon(Icons.logout),
-            label: const Text('خروج'),
+            onPressed: _isLoggingOut ? null : _handleLogout,
+            icon: _isLoggingOut
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.logout),
+            label: Text(_isLoggingOut ? 'در حال خروج...' : 'خروج'),
           ),
         ],
       ),

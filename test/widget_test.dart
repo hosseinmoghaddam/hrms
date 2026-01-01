@@ -10,14 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hrms/main.dart';
 
 void main() {
-  testWidgets('Login screen shows fields and login button', (WidgetTester tester) async {
+  testWidgets('App starts with splash screen', (WidgetTester tester) async {
     // Build our app and trigger a frame.
     await tester.pumpWidget(const MyApp());
 
-    // Verify that login fields are present.
-    expect(find.text('ERPNext URL'), findsOneWidget);
-    expect(find.text('Username'), findsOneWidget);
-    expect(find.text('Password'), findsOneWidget);
-    expect(find.text('Login'), findsOneWidget);
+    // Verify that splash screen is shown with HRMS text
+    expect(find.text('HRMS'), findsOneWidget);
   });
 }

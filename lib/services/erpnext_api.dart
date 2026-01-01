@@ -97,6 +97,28 @@ class ErpNextApi {
     return null;
   }
 
+  /// Logout from ERPNext server
+  static Future<bool> logout(String site, String cookie,
+      {Duration timeout = const Duration(seconds: 10)}) async {
+    final parsed = Uri.parse(site);
+    final uri = parsed.replace(path: '/api/method/logout');
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+    try {
+      final req = await client.openUrl('POST', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      final resp = await req.close().timeout(timeout);
+      await utf8.decoder.bind(resp).join();
+      return resp.statusCode == 200;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   /// نمونه ساده برای گرفتن پروژه‌ها از DocType استاندارد Project.
   /// در صورت نیاز می‌توانید فیلتر کاربر را در سرور پیاده کنید
   /// یا در اینجا از پارامترهای کوئری استفاده کنید.

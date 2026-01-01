@@ -284,10 +284,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Row(
-                              children: [
-                                const Icon(Icons.description, size: 20, color: Colors.blue),
-                                const SizedBox(width: 8),
-                                const Text(
+                              children: const [
+                                Icon(Icons.description, size: 20, color: Colors.blue),
+                                SizedBox(width: 8),
+                                Text(
                                   'توضیحات',
                                   style: TextStyle(
                                     fontSize: 16,
