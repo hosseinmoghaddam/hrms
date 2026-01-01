@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/erpnext_api.dart';
+import 'task_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String? user;
@@ -36,8 +37,8 @@ class _HomeScreenState extends State<HomeScreen> {
         cookie: widget.cookie,
       ),
       const _TimePage(),
-      const _TasksPage(),
-      const _ReportsPage(),
+      _TasksPage(site: widget.site, cookie: widget.cookie),
+      _ReportsPage(),
     ];
 
     return Directionality(
@@ -227,11 +228,324 @@ class _TimePage extends StatelessWidget {
 }
 
 // تب «تسک ها»
-class _TasksPage extends StatelessWidget {
-  const _TasksPage();
+class _TasksPage extends StatefulWidget {
+  final String? site;
+  final String? cookie;
+
+  const _TasksPage({this.site, this.cookie});
+
+  @override
+  State<_TasksPage> createState() => _TasksPageState();
+}
+
+class _TasksPageState extends State<_TasksPage> {
+  // Status options with Persian labels
+  final List<Map<String, String>> _statusOptions = [
+    {'value': 'All', 'label': 'همه'},
+    {'value': 'Open', 'label': 'باز'},
+    {'value': 'Working', 'label': 'در حال انجام'},
+    {'value': 'Pending Review', 'label': 'در انتظار بررسی'},
+    {'value': 'Completed', 'label': 'تکمیل شده'},
+    {'value': 'Cancelled', 'label': 'لغو شده'},
+  ];
+
+  String _selectedStatus = 'All';
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _loadTasks();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadTasks() async {
+    if (widget.site == null || widget.site!.isEmpty || widget.cookie == null || widget.cookie!.isEmpty) {
+      throw Exception('اطلاعات سشن (site/cookie) در دسترس نیست.');
+    }
+    return ErpNextApi.getTasks(widget.site!, widget.cookie!, status: _selectedStatus == 'All' ? null : _selectedStatus);
+  }
+
+  void _onStatusChanged(String newStatus) {
+    setState(() {
+      _selectedStatus = newStatus;
+      _future = _loadTasks();
+    });
+  }
+
+  Color _getStatusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'open':
+        return Colors.blue;
+      case 'working':
+        return Colors.orange;
+      case 'pending review':
+        return Colors.purple;
+      case 'completed':
+        return Colors.green;
+      case 'cancelled':
+        return Colors.grey;
+      default:
+        return Colors.blueGrey;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return const Center(child: Text('تسک ها'));
+    return Column(
+      children: [
+        // Filter section with nice styling
+        Container(
+          padding: const EdgeInsets.all(12.0),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade100,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.filter_list, size: 20),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'فیلتر وضعیت',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const Spacer(),
+                  // Refresh button
+                  Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+                        setState(() {
+                          _future = _loadTasks();
+                        });
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.refresh, size: 16),
+                            SizedBox(width: 4),
+                            Text('بروزرسانی', style: TextStyle(fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              // Filter chips
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _statusOptions.map((option) {
+                    final isSelected = _selectedStatus == option['value'];
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: FilterChip(
+                        selected: isSelected,
+                        label: Text(
+                          option['label']!,
+                          style: TextStyle(
+                            color: isSelected ? Colors.white : Colors.black87,
+                            fontSize: 13,
+                          ),
+                        ),
+                        selectedColor: Colors.blue,
+                        backgroundColor: Colors.white,
+                        checkmarkColor: Colors.white,
+                        elevation: isSelected ? 2 : 0,
+                        pressElevation: 2,
+                        onSelected: (_) => _onStatusChanged(option['value']!),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Tasks list
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                        const SizedBox(height: 12),
+                        Text(
+                          'خطا در دریافت تسک‌ها',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red.shade700),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${snapshot.error}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _future = _loadTasks();
+                            });
+                          },
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('تلاش مجدد'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                final tasks = snapshot.data ?? <Map<String, dynamic>>[];
+
+                // Log tasks for debugging
+                debugPrint('=== Tasks received: ${tasks.length} ===');
+                for (var i = 0; i < tasks.length; i++) {
+                  debugPrint('Task $i: ${tasks[i]}');
+                }
+                debugPrint('=== End of tasks ===');
+
+                if (tasks.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.task_alt, size: 64, color: Colors.grey.shade400),
+                        const SizedBox(height: 12),
+                        const Text('هیچ تسکی یافت نشد.', style: TextStyle(color: Colors.grey)),
+                      ],
+                    ),
+                  );
+                }
+
+                return ListView.separated(
+                  itemCount: tasks.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final t = tasks[index];
+                    final name = t['name']?.toString() ?? '';
+                    final subject = t['subject']?.toString() ?? '';
+                    final status = t['status']?.toString() ?? '';
+                    final project = t['project']?.toString() ?? '';
+
+                    // Use subject as title, fallback to name if subject is empty
+                    final displayTitle = subject.isNotEmpty ? subject : name;
+
+                    return Card(
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => TaskDetailScreen(
+                              site: widget.site!,
+                              cookie: widget.cookie!,
+                              name: name,
+                            ),
+                          ));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(12.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      displayTitle,
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                      textAlign: TextAlign.right,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  // Only show status badge if status is not empty
+                                  if (status.isNotEmpty) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: _getStatusColor(status).withOpacity(0.15),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        status,
+                                        style: TextStyle(
+                                          color: _getStatusColor(status),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              if (project.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Icon(Icons.folder_outlined, size: 14, color: Colors.grey.shade600),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        project,
+                                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Icon(Icons.tag, size: 12, color: Colors.grey.shade400),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    name,
+                                    style: TextStyle(fontSize: 10, color: Colors.grey.shade400),
+                                  ),
+                                  const Spacer(),
+                                  Icon(Icons.arrow_back_ios, size: 14, color: Colors.grey.shade400),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 

@@ -148,4 +148,88 @@ class ErpNextApi {
       client.close(force: true);
     }
   }
+
+  /// Fetch tasks from ERPNext (DocType Task). Optional status filter.
+  static Future<List<Map<String, dynamic>>> getTasks(
+    String site,
+    String cookie, {
+    String? status,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final parsed = Uri.parse(site);
+
+    // Build query parameters - request allowed fields only
+    final query = <String, String>{
+      'limit_page_length': '100',
+      // Note: assigned_to is a table field and not permitted in list query
+      'fields': '["name","subject","status","project","priority","exp_start_date","exp_end_date","expected_time","progress"]',
+    };
+
+    // Use simple filter format: filters=[["status","=","Open"]]
+    if (status != null && status.isNotEmpty && status != 'All') {
+      query['filters'] = '[["status","=","$status"]]';
+    }
+
+    final uri = parsed.replace(path: '/api/resource/Task', queryParameters: query);
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('GET', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      // Add Accept header for JSON
+      req.headers.set('Accept', 'application/json');
+
+      final resp = await req.close().timeout(timeout);
+
+      if (resp.statusCode != 200) {
+        final errorBody = await utf8.decoder.bind(resp).join();
+        throw HttpException('Server error ${resp.statusCode}: $errorBody');
+      }
+
+      final body = await utf8.decoder.bind(resp).join();
+      final data = json.decode(body);
+
+      if (data is Map && data['data'] is List) {
+        final list = data['data'] as List;
+        return list
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+      }
+      return <Map<String, dynamic>>[];
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Fetch a single task detail by name (docname)
+  static Future<Map<String, dynamic>?> getTaskDetail(
+    String site,
+    String cookie,
+    String name, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final parsed = Uri.parse(site);
+    final encoded = Uri.encodeComponent(name);
+    final uri = parsed.replace(path: '/api/resource/Task/$encoded');
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+    try {
+      final req = await client.openUrl('GET', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      final resp = await req.close().timeout(timeout);
+      if (resp.statusCode != 200) throw HttpException('Server error: ${resp.statusCode}');
+      final body = await utf8.decoder.bind(resp).join();
+      final data = json.decode(body);
+      if (data is Map && data['data'] is Map) {
+        return (data['data'] as Map).cast<String, dynamic>();
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
 }
