@@ -1,0 +1,99 @@
+import 'dart:convert';
+import 'dart:io';
+
+class AuthResult {
+  final bool success;
+  final String message;
+  final String? cookie; // session cookie if available
+
+  AuthResult({required this.success, required this.message, this.cookie});
+}
+
+class ErpNextApi {
+  // Attempts to login to ERPNext using session-based auth.
+  // site should include scheme, e.g. https://erp.example.com
+  static Future<AuthResult> login(String site, String username, String password,
+      {Duration timeout = const Duration(seconds: 10)}) async {
+    final parsed = Uri.parse(site);
+    final uri = parsed.replace(path: '/api/method/login');
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+    try {
+      final req = await client.openUrl('POST', uri);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/x-www-form-urlencoded');
+      final body = 'usr=${Uri.encodeQueryComponent(username)}&pwd=${Uri.encodeQueryComponent(password)}';
+      req.add(utf8.encode(body));
+      final resp = await req.close().timeout(timeout);
+
+      await utf8.decoder.bind(resp).join();
+
+      if (resp.statusCode == 200) {
+        // Servers may send multiple Set-Cookie headers. `headers.value(...)`
+        // throws if there's more than one value. Collect all Set-Cookie
+        // values, parse them into Cookie objects and build a single
+        // "Cookie" header (name=value; name2=value2) to use in subsequent
+        // requests.
+        final setCookieValues = resp.headers[HttpHeaders.setCookieHeader];
+        String? cookieHeader;
+        if (setCookieValues != null && setCookieValues.isNotEmpty) {
+          final parsedCookies = <Cookie>[];
+          for (var sc in setCookieValues) {
+            try {
+              parsedCookies.add(Cookie.fromSetCookieValue(sc));
+            } catch (_) {
+              // Ignore parse errors for individual cookies
+            }
+          }
+          if (parsedCookies.isNotEmpty) {
+            cookieHeader = parsedCookies.map((c) => '${c.name}=${c.value}').join('; ');
+          } else {
+            // Fallback: join raw header values
+            cookieHeader = setCookieValues.join('; ');
+          }
+        }
+
+        return AuthResult(success: true, message: 'Login successful', cookie: cookieHeader);
+      } else if (resp.statusCode == 401 || resp.statusCode == 403) {
+        return AuthResult(success: false, message: 'Incorrect username or password');
+      } else {
+        return AuthResult(success: false, message: 'Server error: ${resp.statusCode}');
+      }
+    } on FormatException catch (e) {
+      return AuthResult(success: false, message: 'Invalid URL: ${e.message}');
+    } on SocketException catch (e) {
+      return AuthResult(success: false, message: 'Network error: ${e.message}');
+    } on HandshakeException catch (e) {
+      return AuthResult(success: false, message: 'TLS/SSL error: ${e.message}');
+    } on Exception catch (e) {
+      return AuthResult(success: false, message: 'Error: ${e.toString()}');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  // Optional helper to get logged user using session cookie
+  static Future<String?> getLoggedUser(String site, String cookie,
+      {Duration timeout = const Duration(seconds: 10)}) async {
+    final parsed = Uri.parse(site);
+    final uri = parsed.replace(path: '/api/method/frappe.auth.get_logged_user');
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+    try {
+      final req = await client.openUrl('GET', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      final resp = await req.close().timeout(timeout);
+      if (resp.statusCode == 200) {
+        final body = await utf8.decoder.bind(resp).join();
+        final data = json.decode(body);
+        if (data is Map && data['message'] != null) {
+          return data['message'] as String;
+        }
+      }
+    } catch (_) {}
+    finally {
+      client.close(force: true);
+    }
+    return null;
+  }
+}
