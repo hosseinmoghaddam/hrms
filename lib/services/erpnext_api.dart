@@ -96,4 +96,56 @@ class ErpNextApi {
     }
     return null;
   }
+
+  /// نمونه ساده برای گرفتن پروژه‌ها از DocType استاندارد Project.
+  /// در صورت نیاز می‌توانید فیلتر کاربر را در سرور پیاده کنید
+  /// یا در اینجا از پارامترهای کوئری استفاده کنید.
+  static Future<List<Map<String, dynamic>>> getUserProjects(
+    String site,
+    String cookie, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final parsed = Uri.parse(site);
+    // فیلدها را بر اساس ساختار DocType خود تنظیم کنید
+    final uri = parsed.replace(
+      path: '/api/resource/Project',
+      queryParameters: <String, String>{
+        'fields': jsonEncode(['name', 'project_name', 'status']),
+        // در صورت نیاز می‌توانید فیلتر اضافه کنید:
+        // 'filters': jsonEncode([['Project', 'owner', '=', loggedUser]])
+      },
+    );
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('GET', uri);
+      if (cookie.isNotEmpty) {
+        req.headers.set('cookie', cookie);
+      }
+
+      final resp = await req.close().timeout(timeout);
+      if (resp.statusCode != 200) {
+        throw HttpException('Server error: ${resp.statusCode}');
+      }
+
+      final body = await utf8.decoder.bind(resp).join();
+      final data = json.decode(body);
+
+      if (data is Map && data['data'] is List) {
+        final list = data['data'] as List;
+        return list
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+      }
+
+      return <Map<String, dynamic>>[];
+    } on Exception {
+      rethrow;
+    } finally {
+      client.close(force: true);
+    }
+  }
 }

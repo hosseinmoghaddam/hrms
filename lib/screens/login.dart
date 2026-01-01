@@ -68,11 +68,15 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       if (!mounted) return;
       Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-              builder: (_) => HomeScreen(
-                    user: user,
-                  )));
+        context,
+        MaterialPageRoute(
+          builder: (_) => HomeScreen(
+            user: user,
+            site: site,
+            cookie: result.cookie,
+          ),
+        ),
+      );
     } else {
       setState(() {
         _error = result.message;
@@ -129,4 +133,3 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
-

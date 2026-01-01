@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
+import '../services/erpnext_api.dart';
 
 class HomeScreen extends StatefulWidget {
   final String? user;
-  const HomeScreen({super.key, this.user});
+  final String? site;
+  final String? cookie;
+
+  const HomeScreen({
+    super.key,
+    this.user,
+    this.site,
+    this.cookie,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -19,12 +28,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Pages for each tab. The first item in the list corresponds to the
-    // "کاربر" tab. We wrap the scaffold with Directionality.rtl so the
-    // first item is shown on the right as requested.
+    // صفحات مربوط به هر تب (به ترتیب از راست به چپ)
     final pages = <Widget>[
       _UserPage(user: widget.user),
-      const _ProjectsPage(),
+      _ProjectsPage(
+        site: widget.site,
+        cookie: widget.cookie,
+      ),
       const _TimePage(),
       const _TasksPage(),
       const _ReportsPage(),
@@ -70,6 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+// تب «کاربر» – نمایش اطلاعات کاربر
 class _UserPage extends StatelessWidget {
   final String? user;
   const _UserPage({this.user});
@@ -93,11 +104,12 @@ class _UserPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('نام کاربر: ${user ?? 'نامشخص'}', textAlign: TextAlign.right),
+                  Text('نام کاربر: ${user ?? 'نامشخص'}',
+                      textAlign: TextAlign.right),
                   const SizedBox(height: 8),
-                  Text('ایمیل: -', textAlign: TextAlign.right),
+                  const Text('ایمیل: -', textAlign: TextAlign.right),
                   const SizedBox(height: 8),
-                  Text('نقش: -', textAlign: TextAlign.right),
+                  const Text('نقش: -', textAlign: TextAlign.right),
                 ],
               ),
             ),
@@ -105,7 +117,7 @@ class _UserPage extends StatelessWidget {
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: () {
-              // Placeholder logout action: navigate back to login
+              // بازگشت به صفحه لاگین
               Navigator.of(context).pushReplacementNamed('/');
             },
             icon: const Icon(Icons.logout),
@@ -117,14 +129,95 @@ class _UserPage extends StatelessWidget {
   }
 }
 
-class _ProjectsPage extends StatelessWidget {
-  const _ProjectsPage();
+// تب «پروژه ها» – گرفتن پروژه‌ها از ERPNext
+class _ProjectsPage extends StatefulWidget {
+  final String? site;
+  final String? cookie;
+
+  const _ProjectsPage({
+    this.site,
+    this.cookie,
+  });
+
+  @override
+  State<_ProjectsPage> createState() => _ProjectsPageState();
+}
+
+class _ProjectsPageState extends State<_ProjectsPage> {
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _loadProjects();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadProjects() async {
+    if (widget.site == null ||
+        widget.site!.isEmpty ||
+        widget.cookie == null ||
+        widget.cookie!.isEmpty) {
+      throw Exception('اطلاعات سشن (site/cookie) در دسترس نیست.');
+    }
+
+    return ErpNextApi.getUserProjects(widget.site!, widget.cookie!);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return const Center(child: Text('پروژه ها'));
+    return Padding(
+      padding: const EdgeInsets.all(12.0),
+      child: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Text(
+                'خطا در دریافت پروژه‌ها:\n${snapshot.error}',
+                textAlign: TextAlign.center,
+              ),
+            );
+          }
+          final projects = snapshot.data ?? <Map<String, dynamic>>[];
+          if (projects.isEmpty) {
+            return const Center(
+              child: Text('هیچ پروژه‌ای یافت نشد.'),
+            );
+          }
+
+          return ListView.separated(
+            itemCount: projects.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final p = projects[index];
+              final name = p['name']?.toString() ?? '';
+              final projectName = p['project_name']?.toString() ?? name;
+              final status = p['status']?.toString() ?? '';
+
+              return Card(
+                child: ListTile(
+                  title: Text(
+                    projectName,
+                    textAlign: TextAlign.right,
+                  ),
+                  subtitle: Text(
+                    'کد: $name${status.isNotEmpty ? ' | وضعیت: $status' : ''}',
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 }
 
+// تب «تایم»
 class _TimePage extends StatelessWidget {
   const _TimePage();
   @override
@@ -133,6 +226,7 @@ class _TimePage extends StatelessWidget {
   }
 }
 
+// تب «تسک ها»
 class _TasksPage extends StatelessWidget {
   const _TasksPage();
   @override
@@ -141,6 +235,7 @@ class _TasksPage extends StatelessWidget {
   }
 }
 
+// تب «گزارش»
 class _ReportsPage extends StatelessWidget {
   const _ReportsPage();
   @override

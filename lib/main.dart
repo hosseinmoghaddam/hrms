@@ -28,9 +28,19 @@ class MyApp extends StatelessWidget {
       ),
       home: const LoginScreen(),
       routes: {
-        '/home': (context) => const HomeScreen(),
+        // اگر جایی به صورت مستقیم به این route می‌روید، می‌توانید
+        // site/user/cookie را از arguments بخوانید.
+        '/home': (context) {
+          final args =
+              ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+
+          return HomeScreen(
+            user: args?['user'] as String?,
+            site: args?['site'] as String?,
+            cookie: args?['cookie'] as String?,
+          );
+        },
       },
     );
   }
 }
-
