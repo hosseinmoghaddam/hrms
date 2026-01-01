@@ -20,7 +20,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _selectedIndex = 0;
+  int _selectedIndex = 2; // شروع از تب تایم
 
   void _onItemTapped(int index) {
     setState(() {
@@ -37,7 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
         site: widget.site,
         cookie: widget.cookie,
       ),
-      const _TimePage(),
+      _TimePage(site: widget.site, cookie: widget.cookie, user: widget.user),
       _TasksPage(site: widget.site, cookie: widget.cookie),
       const _ReportsPage(),
     ];
@@ -45,7 +45,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(
+        // Hide AppBar only for Time tab (index 2)
+        appBar: _selectedIndex == 2 ? null : AppBar(
           title: const Text('HRMS'),
           centerTitle: true,
         ),
@@ -264,12 +265,874 @@ class _ProjectsPageState extends State<_ProjectsPage> {
   }
 }
 
-// تب «تایم»
-class _TimePage extends StatelessWidget {
-  const _TimePage();
+// تب «تایم» - استایل Stopwatch
+class _TimePage extends StatefulWidget {
+  final String? site;
+  final String? cookie;
+  final String? user;
+
+  const _TimePage({this.site, this.cookie, this.user});
+
+  @override
+  State<_TimePage> createState() => _TimePageState();
+}
+
+class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
+  // Timer state
+  bool _isTimerRunning = false;
+  bool _hasActiveTimesheet = false;
+  String? _activeTimesheetName;
+  int _currentTimeLogIndex = -1;
+
+  // Stopwatch for UI
+  final Stopwatch _stopwatch = Stopwatch();
+  late AnimationController _tickController;
+
+  // Total hours from today's timesheets
+  double _totalTodayHours = 0.0;
+
+  // List of today's time logs for display
+  List<Map<String, dynamic>> _todayTimeLogs = [];
+
+  // Employee ID
+  String? _employeeId;
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  // Lists for dropdown
+  List<Map<String, dynamic>> _projects = [];
+  List<Map<String, dynamic>> _tasks = [];
+  List<String> _activityTypes = [];
+
+  // Current timer info
+  String? _currentProject;
+  String? _currentTask;
+
+  @override
+  void initState() {
+    super.initState();
+    _tickController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 100),
+    )..addListener(() {
+        if (_isTimerRunning) {
+          setState(() {});
+        }
+      });
+    _tickController.repeat();
+    _loadInitialData();
+  }
+
+  @override
+  void dispose() {
+    _tickController.dispose();
+    _stopwatch.stop();
+    super.dispose();
+  }
+
+  Future<void> _loadInitialData() async {
+    if (widget.site == null || widget.cookie == null || widget.user == null) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'اطلاعات سشن در دسترس نیست';
+      });
+      return;
+    }
+
+    try {
+      // Get employee ID
+      final empId = await ErpNextApi.getEmployeeId(
+        widget.site!,
+        widget.cookie!,
+        widget.user!,
+      );
+
+      // Get projects
+      final projects = await ErpNextApi.getUserProjects(widget.site!, widget.cookie!);
+
+      // Get activity types
+      final activityTypes = await ErpNextApi.getActivityTypes(widget.site!, widget.cookie!);
+
+      setState(() {
+        _employeeId = empId;
+        _projects = projects;
+        _activityTypes = activityTypes;
+        _isLoading = false;
+        if (empId == null) {
+          _errorMessage = 'کارمند یافت نشد. لطفا پروفایل کارمند خود را بررسی کنید.';
+        }
+      });
+
+      // Check for active timesheet
+      await _checkActiveTimesheet();
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'خطا در بارگذاری: $e';
+      });
+    }
+  }
+
+  Future<void> _checkActiveTimesheet() async {
+    if (_employeeId == null) return;
+
+    try {
+      final timesheets = await ErpNextApi.getTodayTimesheets(
+        widget.site!,
+        widget.cookie!,
+        _employeeId!,
+      );
+
+      double totalHours = 0.0;
+      List<Map<String, dynamic>> groupedTimesheets = [];
+
+      // Reset active timesheet tracking
+      bool foundDraftTimesheet = false;
+      String? draftTimesheetName;
+
+      for (var ts in timesheets) {
+        final detail = await ErpNextApi.getTimesheetDetail(
+          widget.site!,
+          widget.cookie!,
+          ts['name'],
+        );
+        if (detail != null) {
+          final timeLogs = detail['time_logs'] as List?;
+          List<Map<String, dynamic>> logs = [];
+          if (timeLogs != null) {
+            for (var log in timeLogs) {
+              totalHours += (log['hours'] as num?)?.toDouble() ?? 0.0;
+              logs.add(Map<String, dynamic>.from(log as Map));
+            }
+          }
+
+          // Add timesheet with its time logs
+          groupedTimesheets.add({
+            'name': ts['name'],
+            'docstatus': detail['docstatus'] ?? 0,
+            'status': detail['status'] ?? 'Draft',
+            'time_logs': logs,
+          });
+
+          // Check if this is a draft timesheet (can add more time logs)
+          if ((detail['docstatus'] ?? 0) == 0 && !foundDraftTimesheet) {
+            foundDraftTimesheet = true;
+            draftTimesheetName = ts['name'];
+          }
+        }
+      }
+
+      setState(() {
+        _totalTodayHours = totalHours;
+        _todayTimeLogs = groupedTimesheets.reversed.toList(); // Reversed - newest first
+        _hasActiveTimesheet = foundDraftTimesheet;
+        _activeTimesheetName = draftTimesheetName;
+      });
+    } catch (e) {
+      debugPrint('Error checking timesheets: $e');
+    }
+  }
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours.toString().padLeft(2, '0');
+    final minutes = (duration.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '$hours:$minutes.$seconds';
+  }
+
+  String _formatHours(double hours) {
+    final duration = Duration(seconds: (hours * 3600).round());
+    return _formatDuration(duration);
+  }
+
+  Future<void> _showTimerBottomSheet() async {
+    String? selectedProject;
+    String? selectedTask;
+    String selectedActivity = _activityTypes.isNotEmpty ? _activityTypes.first : 'Execution';
+
+    // Load tasks when project selected
+    Future<void> loadTasks(String project, StateSetter setSheetState) async {
+      try {
+        final tasks = await ErpNextApi.getTasks(
+          widget.site!,
+          widget.cookie!,
+        );
+        setSheetState(() {
+          _tasks = tasks.where((t) => t['project'] == project).toList();
+        });
+      } catch (e) {
+        debugPrint('Error loading tasks: $e');
+      }
+    }
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (context, setSheetState) => Container(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).viewInsets.bottom,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Handle bar
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'شروع تایمر جدید',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Project dropdown
+                  DropdownButtonFormField<String>(
+                    decoration: InputDecoration(
+                      labelText: 'پروژه',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(Icons.folder_outlined),
+                    ),
+                    value: selectedProject,
+                    items: _projects.map((p) {
+                      final name = p['name']?.toString() ?? '';
+                      final projectName = p['project_name']?.toString() ?? name;
+                      return DropdownMenuItem(
+                        value: name,
+                        child: Text(projectName, overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setSheetState(() {
+                        selectedProject = value;
+                        selectedTask = null;
+                        _tasks = [];
+                      });
+                      if (value != null) {
+                        loadTasks(value, setSheetState);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Task dropdown
+                  DropdownButtonFormField<String>(
+                    decoration: InputDecoration(
+                      labelText: 'تسک',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(Icons.task_alt),
+                    ),
+                    value: selectedTask,
+                    items: _tasks.map((t) {
+                      final name = t['name']?.toString() ?? '';
+                      final subject = t['subject']?.toString() ?? name;
+                      return DropdownMenuItem(
+                        value: name,
+                        child: Text(subject, overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setSheetState(() {
+                        selectedTask = value;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Activity type dropdown
+                  DropdownButtonFormField<String>(
+                    decoration: InputDecoration(
+                      labelText: 'نوع فعالیت',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(Icons.category_outlined),
+                    ),
+                    value: selectedActivity,
+                    items: _activityTypes.map((a) {
+                      return DropdownMenuItem(
+                        value: a,
+                        child: Text(a),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setSheetState(() {
+                        selectedActivity = value ?? selectedActivity;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Start button
+                  ElevatedButton(
+                    onPressed: () async {
+                      Navigator.of(context).pop();
+                      await _startTimer(
+                        project: selectedProject,
+                        task: selectedTask,
+                        activityType: selectedActivity,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Theme.of(context).primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
+                    child: const Text('شروع', style: TextStyle(fontSize: 16)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _startTimer({
+    String? project,
+    String? task,
+    String? activityType,
+  }) async {
+    if (_employeeId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('خطا: کارمند یافت نشد')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      Map<String, dynamic>? result;
+
+      if (_hasActiveTimesheet && _activeTimesheetName != null) {
+        // Add new time log to existing timesheet
+        result = await ErpNextApi.addTimeLog(
+          widget.site!,
+          widget.cookie!,
+          _activeTimesheetName!,
+          project: project,
+          task: task,
+          activityType: activityType,
+        );
+        if (result != null) {
+          final timeLogs = result['time_logs'] as List?;
+          _currentTimeLogIndex = (timeLogs?.length ?? 1) - 1;
+        }
+      } else {
+        // Create new timesheet
+        result = await ErpNextApi.createTimesheet(
+          widget.site!,
+          widget.cookie!,
+          employee: _employeeId!,
+          project: project,
+          task: task,
+          activityType: activityType,
+        );
+        if (result != null) {
+          _activeTimesheetName = result['name'];
+          _currentTimeLogIndex = 0;
+          _hasActiveTimesheet = true;
+        }
+      }
+
+      if (result != null) {
+        _currentProject = project;
+        _currentTask = task;
+        _stopwatch.reset();
+        _stopwatch.start();
+        setState(() {
+          _isTimerRunning = true;
+          _isLoading = false;
+        });
+        // Reload time logs list
+        await _checkActiveTimesheet();
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خطا در ایجاد تایمر: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _stopTimer() async {
+    if (!_isTimerRunning || _activeTimesheetName == null) return;
+
+    _stopwatch.stop();
+    final hours = _stopwatch.elapsed.inSeconds / 3600.0;
+
+    setState(() => _isLoading = true);
+
+    try {
+      await ErpNextApi.completeTimeLog(
+        widget.site!,
+        widget.cookie!,
+        _activeTimesheetName!,
+        _currentTimeLogIndex,
+        hours,
+      );
+
+      setState(() {
+        _isTimerRunning = false;
+        _totalTodayHours += hours;
+        _isLoading = false;
+      });
+      // Reload time logs list
+      await _checkActiveTimesheet();
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خطا در ذخیره تایمر: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _submitTimesheet() async {
+    // First stop timer if running
+    if (_isTimerRunning) {
+      await _stopTimer();
+    }
+
+    // Find the draft timesheet to submit
+    String? timesheetToSubmit = _activeTimesheetName;
+
+    // If no active timesheet, find a draft one from today's timesheets
+    if (timesheetToSubmit == null) {
+      for (var ts in _todayTimeLogs) {
+        final docstatus = ts['docstatus'] ?? 0;
+        if (docstatus == 0) {
+          timesheetToSubmit = ts['name']?.toString();
+          break;
+        }
+      }
+    }
+
+    if (timesheetToSubmit == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تایم‌شیت پیش‌نویسی برای ثبت وجود ندارد')),
+        );
+      }
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final success = await ErpNextApi.submitTimesheet(
+        widget.site!,
+        widget.cookie!,
+        timesheetToSubmit,
+      );
+
+      if (success) {
+        setState(() {
+          _hasActiveTimesheet = false;
+          _activeTimesheetName = null;
+          _currentTimeLogIndex = -1;
+          _stopwatch.reset();
+          _isLoading = false;
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تایم‌شیت با موفقیت ثبت شد')),
+          );
+        }
+        // Refresh the timesheet list
+        await _checkActiveTimesheet();
+      } else {
+        setState(() => _isLoading = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('خطا در ثبت تایم‌شیت')),
+          );
+        }
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خطا در ثبت تایم‌شیت: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return const Center(child: Text('تایم'));
+    if (_isLoading && _employeeId == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_errorMessage != null && _employeeId == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, size: 64, color: Colors.orange),
+              const SizedBox(height: 16),
+              Text(
+                _errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 16),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: _loadInitialData,
+                icon: const Icon(Icons.refresh),
+                label: const Text('تلاش مجدد'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final currentElapsed = _isTimerRunning
+        ? _stopwatch.elapsed
+        : Duration.zero;
+
+    final totalDuration = Duration(seconds: (_totalTodayHours * 3600).round()) +
+        (_isTimerRunning ? currentElapsed : Duration.zero);
+
+    final primaryColor = Theme.of(context).primaryColor;
+
+    return Container(
+      color: Colors.grey.shade50,
+      child: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: 40),
+
+            // Main timer display (total today)
+            Text(
+              _formatDuration(totalDuration),
+              style: TextStyle(
+                color: Colors.grey.shade800,
+                fontSize: 56,
+                fontWeight: FontWeight.w300,
+                fontFamily: 'monospace',
+                letterSpacing: 4,
+              ),
+            ),
+
+            // Current timer (if running) - smaller below main timer
+            const SizedBox(height: 8),
+            Text(
+              _isTimerRunning ? _formatDuration(currentElapsed) : '00:00.00',
+              style: TextStyle(
+                color: _isTimerRunning ? primaryColor : Colors.grey.shade400,
+                fontSize: 20,
+                fontFamily: 'monospace',
+              ),
+            ),
+
+            // Current project/task info
+            if (_isTimerRunning && (_currentProject != null || _currentTask != null)) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                decoration: BoxDecoration(
+                  color: primaryColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  _currentProject ?? _currentTask ?? '',
+                  style: TextStyle(color: primaryColor, fontSize: 13),
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 24),
+
+            // Time logs list - grouped by timesheet
+            Expanded(
+              child: _todayTimeLogs.isEmpty
+                  ? Center(
+                      child: Text(
+                        'هنوز تایمی ثبت نشده',
+                        style: TextStyle(color: Colors.grey.shade500),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      itemCount: _todayTimeLogs.length,
+                      itemBuilder: (context, tsIndex) {
+                        final timesheet = _todayTimeLogs[tsIndex];
+                        final tsName = timesheet['name']?.toString() ?? '';
+                        final docstatus = timesheet['docstatus'] ?? 0;
+                        final status = docstatus == 0 ? 'Draft' : (docstatus == 1 ? 'Submitted' : 'Cancelled');
+                        final statusColor = docstatus == 0 ? Colors.orange : (docstatus == 1 ? Colors.green : Colors.grey);
+                        final timeLogs = (timesheet['time_logs'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          elevation: 1,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          child: Column(
+                            children: [
+                              // Timesheet header row
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                decoration: BoxDecoration(
+                                  color: Colors.grey.shade100,
+                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        tsName,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                          color: Colors.grey.shade800,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: statusColor.withOpacity(0.15),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        status,
+                                        style: TextStyle(
+                                          color: statusColor,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              // Time logs header
+                              if (timeLogs.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          'از زمان',
+                                          style: TextStyle(
+                                            color: Colors.grey.shade500,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          'مدت',
+                                          style: TextStyle(
+                                            color: Colors.grey.shade500,
+                                            fontSize: 11,
+                                          ),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          'نوع فعالیت',
+                                          style: TextStyle(
+                                            color: Colors.grey.shade500,
+                                            fontSize: 11,
+                                          ),
+                                          textAlign: TextAlign.left,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                              // Time logs rows (reversed - newest first)
+                              ...timeLogs.reversed.toList().asMap().entries.map((entry) {
+                                final log = entry.value;
+                                final hours = (log['hours'] as num?)?.toDouble() ?? 0.0;
+                                final fromTime = log['from_time']?.toString() ?? '';
+                                final activityType = log['activity_type']?.toString() ?? '';
+
+                                // Extract only the time part (HH:mm) from from_time
+                                String startTime = '';
+                                if (fromTime.isNotEmpty) {
+                                  try {
+                                    final dt = DateTime.parse(fromTime);
+                                    startTime = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+                                  } catch (_) {
+                                    // If parsing fails, try to extract time manually
+                                    final parts = fromTime.split(' ');
+                                    if (parts.length > 1) {
+                                      final timeParts = parts[1].split(':');
+                                      if (timeParts.length >= 2) {
+                                        startTime = '${timeParts[0]}:${timeParts[1]}';
+                                      }
+                                    }
+                                  }
+                                }
+
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          startTime,
+                                          style: TextStyle(
+                                            color: primaryColor,
+                                            fontSize: 13,
+                                            fontFamily: 'monospace',
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          _formatHours(hours),
+                                          style: TextStyle(
+                                            color: primaryColor,
+                                            fontSize: 13,
+                                            fontFamily: 'monospace',
+                                          ),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          activityType,
+                                          style: TextStyle(
+                                            color: Colors.grey.shade600,
+                                            fontSize: 12,
+                                          ),
+                                          textAlign: TextAlign.left,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+
+                              const SizedBox(height: 8),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+
+            // Buttons at bottom
+            if (_isLoading)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: CircularProgressIndicator(color: primaryColor),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    // Left button - شروع (primary action)
+                    _buildActionButton(
+                      label: _hasActiveTimesheet ? 'ثبت' : 'شروع',
+                      color: primaryColor,
+                      textColor: Colors.white,
+                      onPressed: _hasActiveTimesheet
+                          ? _submitTimesheet
+                          : _showTimerBottomSheet,
+                    ),
+
+                    // Right button - شروع تایمر/کامل (secondary action)
+                    _buildActionButton(
+                      label: _isTimerRunning ? 'کامل' : 'شروع تایمر',
+                      color: _hasActiveTimesheet ? Colors.grey.shade700 : Colors.grey.shade300,
+                      textColor: _hasActiveTimesheet ? Colors.white : Colors.grey.shade500,
+                      onPressed: _hasActiveTimesheet
+                          ? (_isTimerRunning ? _stopTimer : _showTimerBottomSheet)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required String label,
+    required Color color,
+    required Color textColor,
+    VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      width: 140,
+      height: 56,
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: textColor,
+          disabledBackgroundColor: Colors.grey.shade300,
+          disabledForegroundColor: Colors.grey.shade500,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(30),
+          ),
+          elevation: onPressed != null ? 2 : 0,
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+        ),
+      ),
+    );
   }
 }
 

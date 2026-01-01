@@ -254,4 +254,420 @@ class ErpNextApi {
       client.close(force: true);
     }
   }
+
+  /// Fetch today's timesheets for the current user
+  static Future<List<Map<String, dynamic>>> getTodayTimesheets(
+    String site,
+    String cookie,
+    String employee, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final parsed = Uri.parse(site);
+    final today = DateTime.now();
+    final todayStr = '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+
+    final query = <String, String>{
+      'fields': '["name","employee","start_date","end_date","total_hours","status","docstatus"]',
+      'filters': '[["employee","=","$employee"],["start_date","<=","$todayStr"],["end_date",">=","$todayStr"]]',
+      'limit_page_length': '50',
+    };
+
+    final uri = parsed.replace(path: '/api/resource/Timesheet', queryParameters: query);
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('GET', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      req.headers.set('Accept', 'application/json');
+
+      final resp = await req.close().timeout(timeout);
+
+      if (resp.statusCode != 200) {
+        final errorBody = await utf8.decoder.bind(resp).join();
+        throw HttpException('Server error ${resp.statusCode}: $errorBody');
+      }
+
+      final body = await utf8.decoder.bind(resp).join();
+      final data = json.decode(body);
+
+      if (data is Map && data['data'] is List) {
+        final list = data['data'] as List;
+        return list.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      }
+      return <Map<String, dynamic>>[];
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Get timesheet detail with time_logs
+  static Future<Map<String, dynamic>?> getTimesheetDetail(
+    String site,
+    String cookie,
+    String name, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final parsed = Uri.parse(site);
+    final encoded = Uri.encodeComponent(name);
+    final uri = parsed.replace(path: '/api/resource/Timesheet/$encoded');
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+    try {
+      final req = await client.openUrl('GET', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      final resp = await req.close().timeout(timeout);
+      if (resp.statusCode != 200) throw HttpException('Server error: ${resp.statusCode}');
+      final body = await utf8.decoder.bind(resp).join();
+      final data = json.decode(body);
+      if (data is Map && data['data'] is Map) {
+        return (data['data'] as Map).cast<String, dynamic>();
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Create a new timesheet
+  static Future<Map<String, dynamic>?> createTimesheet(
+    String site,
+    String cookie, {
+    required String employee,
+    String? project,
+    String? task,
+    String? activityType,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final parsed = Uri.parse(site);
+    final uri = parsed.replace(path: '/api/resource/Timesheet');
+
+    final now = DateTime.now();
+    final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final fromTime = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
+
+    final docData = <String, dynamic>{
+      'employee': employee,
+      'start_date': todayStr,
+      'end_date': todayStr,
+      'time_logs': [
+        {
+          'activity_type': activityType ?? 'Execution',
+          'from_time': fromTime,
+          'hours': 0.0,
+          if (project != null && project.isNotEmpty) 'project': project,
+          if (task != null && task.isNotEmpty) 'task': task,
+        }
+      ],
+    };
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('POST', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      req.headers.set('Accept', 'application/json');
+      req.add(utf8.encode(json.encode(docData)));
+
+      final resp = await req.close().timeout(timeout);
+
+      final body = await utf8.decoder.bind(resp).join();
+
+      if (resp.statusCode != 200) {
+        throw HttpException('Server error ${resp.statusCode}: $body');
+      }
+
+      final data = json.decode(body);
+      if (data is Map && data['data'] is Map) {
+        return (data['data'] as Map).cast<String, dynamic>();
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Add a new time log entry to existing timesheet
+  static Future<Map<String, dynamic>?> addTimeLog(
+    String site,
+    String cookie,
+    String timesheetName, {
+    String? project,
+    String? task,
+    String? activityType,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    // First get current timesheet
+    final current = await getTimesheetDetail(site, cookie, timesheetName, timeout: timeout);
+    if (current == null) {
+      throw HttpException('Timesheet not found');
+    }
+
+    final now = DateTime.now();
+    final fromTime = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
+
+    // Add new time_log
+    final existingLogs = (current['time_logs'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    existingLogs.add({
+      'activity_type': activityType ?? 'Execution',
+      'from_time': fromTime,
+      'hours': 0.0,
+      if (project != null && project.isNotEmpty) 'project': project,
+      if (task != null && task.isNotEmpty) 'task': task,
+    });
+
+    final parsed = Uri.parse(site);
+    final encoded = Uri.encodeComponent(timesheetName);
+    final uri = parsed.replace(path: '/api/resource/Timesheet/$encoded');
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('PUT', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      req.headers.set('Accept', 'application/json');
+      req.add(utf8.encode(json.encode({'time_logs': existingLogs})));
+
+      final resp = await req.close().timeout(timeout);
+      final body = await utf8.decoder.bind(resp).join();
+
+      if (resp.statusCode != 200) {
+        throw HttpException('Server error ${resp.statusCode}: $body');
+      }
+
+      final data = json.decode(body);
+      if (data is Map && data['data'] is Map) {
+        return (data['data'] as Map).cast<String, dynamic>();
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Update time log end time (complete timer)
+  static Future<Map<String, dynamic>?> completeTimeLog(
+    String site,
+    String cookie,
+    String timesheetName,
+    int timeLogIndex,
+    double hours, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final current = await getTimesheetDetail(site, cookie, timesheetName, timeout: timeout);
+    if (current == null) {
+      throw HttpException('Timesheet not found');
+    }
+
+    final existingLogs = (current['time_logs'] as List?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [];
+
+    if (timeLogIndex >= existingLogs.length) {
+      throw HttpException('Time log index out of range');
+    }
+
+    // Update the hours for the specific time log
+    existingLogs[timeLogIndex]['hours'] = hours;
+
+    // Calculate to_time
+    final fromTimeStr = existingLogs[timeLogIndex]['from_time'] as String;
+    final fromTime = DateTime.parse(fromTimeStr);
+    final toTime = fromTime.add(Duration(seconds: (hours * 3600).round()));
+    existingLogs[timeLogIndex]['to_time'] = '${toTime.year}-${toTime.month.toString().padLeft(2, '0')}-${toTime.day.toString().padLeft(2, '0')} ${toTime.hour.toString().padLeft(2, '0')}:${toTime.minute.toString().padLeft(2, '0')}:${toTime.second.toString().padLeft(2, '0')}';
+
+    // Mark as completed
+    existingLogs[timeLogIndex]['completed'] = 1;
+
+    // Build the complete doc object for savedocs
+    final docToSave = Map<String, dynamic>.from(current);
+    docToSave['time_logs'] = existingLogs;
+    docToSave['doctype'] = 'Timesheet';
+
+    // Add unsaved flag like the web client does
+    docToSave['__unsaved'] = 1;
+
+    final parsed = Uri.parse(site);
+    final uri = parsed.replace(path: '/api/method/frappe.desk.form.save.savedocs');
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('POST', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/x-www-form-urlencoded; charset=UTF-8');
+      req.headers.set('Accept', 'application/json');
+      req.headers.set('X-Requested-With', 'XMLHttpRequest');
+
+      final formData = 'doc=${Uri.encodeComponent(json.encode(docToSave))}&action=Save';
+      req.add(utf8.encode(formData));
+
+      final resp = await req.close().timeout(timeout);
+      final body = await utf8.decoder.bind(resp).join();
+
+      if (resp.statusCode != 200) {
+        throw HttpException('Server error ${resp.statusCode}: $body');
+      }
+
+      final data = json.decode(body);
+      if (data is Map && data['docs'] is List && (data['docs'] as List).isNotEmpty) {
+        return ((data['docs'] as List).first as Map).cast<String, dynamic>();
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Submit timesheet (change docstatus to 1)
+  static Future<bool> submitTimesheet(
+    String site,
+    String cookie,
+    String timesheetName, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    // First get the full timesheet document
+    final current = await getTimesheetDetail(site, cookie, timesheetName, timeout: timeout);
+    if (current == null) {
+      throw HttpException('Timesheet not found');
+    }
+
+    // Build the complete doc object for savedocs
+    final docToSave = Map<String, dynamic>.from(current);
+    docToSave['doctype'] = 'Timesheet';
+
+    // Ensure time_logs have proper doctype
+    final existingLogs = (current['time_logs'] as List?)?.map((e) {
+      final log = Map<String, dynamic>.from(e as Map);
+      log['doctype'] = 'Timesheet Detail';
+      log['parenttype'] = 'Timesheet';
+      log['parentfield'] = 'time_logs';
+      log['parent'] = timesheetName;
+      return log;
+    }).toList() ?? [];
+    docToSave['time_logs'] = existingLogs;
+
+    final parsed = Uri.parse(site);
+    final uri = parsed.replace(path: '/api/method/frappe.desk.form.save.savedocs');
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('POST', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/x-www-form-urlencoded; charset=UTF-8');
+      req.headers.set('Accept', 'application/json');
+      req.headers.set('X-Requested-With', 'XMLHttpRequest');
+
+      final formData = 'doc=${Uri.encodeComponent(json.encode(docToSave))}&action=Submit';
+      req.add(utf8.encode(formData));
+
+      final resp = await req.close().timeout(timeout);
+      final body = await utf8.decoder.bind(resp).join();
+
+      if (resp.statusCode != 200) {
+        throw HttpException('Server error ${resp.statusCode}: $body');
+      }
+
+      return true;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Get employee ID for logged user
+  static Future<String?> getEmployeeId(
+    String site,
+    String cookie,
+    String userId, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final parsed = Uri.parse(site);
+    final query = <String, String>{
+      'fields': '["name"]',
+      'filters': '[["user_id","=","$userId"]]',
+      'limit_page_length': '1',
+    };
+
+    final uri = parsed.replace(path: '/api/resource/Employee', queryParameters: query);
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('GET', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      req.headers.set('Accept', 'application/json');
+
+      final resp = await req.close().timeout(timeout);
+
+      if (resp.statusCode != 200) {
+        return null;
+      }
+
+      final body = await utf8.decoder.bind(resp).join();
+      final data = json.decode(body);
+
+      if (data is Map && data['data'] is List) {
+        final list = data['data'] as List;
+        if (list.isNotEmpty && list[0] is Map) {
+          return (list[0] as Map)['name']?.toString();
+        }
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Get activity types
+  static Future<List<String>> getActivityTypes(
+    String site,
+    String cookie, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final parsed = Uri.parse(site);
+    final query = <String, String>{
+      'fields': '["name"]',
+      'limit_page_length': '100',
+    };
+
+    final uri = parsed.replace(path: '/api/resource/Activity Type', queryParameters: query);
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('GET', uri);
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+      req.headers.set('Accept', 'application/json');
+
+      final resp = await req.close().timeout(timeout);
+
+      if (resp.statusCode != 200) {
+        return ['Execution'];
+      }
+
+      final body = await utf8.decoder.bind(resp).join();
+      final data = json.decode(body);
+
+      if (data is Map && data['data'] is List) {
+        final list = data['data'] as List;
+        return list
+            .whereType<Map>()
+            .map((e) => e['name']?.toString() ?? '')
+            .where((s) => s.isNotEmpty)
+            .toList();
+      }
+      return ['Execution'];
+    } finally {
+      client.close(force: true);
+    }
+  }
 }
