@@ -138,10 +138,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).primaryColor;
+    final backgroundColor = isDark ? const Color(0xFF121212) : const Color(0xFF1A1F36);
+    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final inputFillColor = isDark ? const Color(0xFF2C2C2C) : Colors.grey.shade100;
+    final textColor = isDark ? Colors.white : const Color(0xFF1A1F36);
+    final hintColor = isDark ? Colors.grey.shade500 : Colors.grey.shade600;
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF1A1F36),
+        backgroundColor: backgroundColor,
         body: SafeArea(
           child: SingleChildScrollView(
             child: Form(
@@ -159,7 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           width: 100,
                           height: 100,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: cardColor,
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
@@ -169,9 +177,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ],
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.business_center,
-                            color: Color(0xFF1A1F36),
+                            color: primaryColor,
                             size: 50,
                           ),
                         ),
@@ -193,9 +201,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(24),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.only(
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(30),
                         topRight: Radius.circular(30),
                       ),
@@ -203,13 +211,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Center(
+                        Center(
                           child: Text(
                             'ورود به حساب کاربری',
                             style: TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF1A1F36),
+                              color: textColor,
                             ),
                           ),
                         ),
@@ -221,7 +229,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           children: [
                             Container(
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade100,
+                                color: inputFillColor,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Row(
@@ -231,14 +239,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                 padding: const EdgeInsets.symmetric(horizontal: 12),
                                 child: Row(
                                   children: [
-                                    Icon(Icons.language, color: Colors.grey.shade600, size: 20),
+                                    Icon(Icons.language, color: hintColor, size: 20),
                                     const SizedBox(width: 4),
                                     DropdownButton<String>(
                                       value: _protocol,
                                       underline: const SizedBox(),
-                                      items: const [
-                                        DropdownMenuItem(value: 'https', child: Text('https')),
-                                        DropdownMenuItem(value: 'http', child: Text('http')),
+                                      dropdownColor: cardColor,
+                                      style: TextStyle(color: textColor),
+                                      items: [
+                                        DropdownMenuItem(value: 'https', child: Text('https', style: TextStyle(color: textColor))),
+                                        DropdownMenuItem(value: 'http', child: Text('http', style: TextStyle(color: textColor))),
                                       ],
                                       onChanged: (v) {
                                         if (v != null) setState(() => _protocol = v);
@@ -250,7 +260,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               Container(
                                 width: 1,
                                 height: 30,
-                                color: Colors.grey.shade300,
+                                color: isDark ? Colors.grey.shade700 : Colors.grey.shade300,
                               ),
                               // URL input
                               Expanded(
@@ -258,16 +268,18 @@ class _LoginScreenState extends State<LoginScreen> {
                                   controller: _siteController,
                                   textDirection: TextDirection.ltr,
                                   textAlign: TextAlign.left,
+                                  style: TextStyle(color: textColor),
                                   decoration: InputDecoration(
                                     hintText: 'آدرس ERPNext',
                                     hintTextDirection: TextDirection.rtl,
+                                    hintStyle: TextStyle(color: hintColor),
                                     border: InputBorder.none,
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                     suffixIcon: _savedAccounts.isNotEmpty
                                         ? IconButton(
                                             icon: Icon(
                                               _showAccountsDropdown ? Icons.arrow_drop_up : Icons.arrow_drop_down,
-                                              color: Colors.grey.shade600,
+                                              color: hintColor,
                                             ),
                                             onPressed: () {
                                               setState(() {
@@ -296,9 +308,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               Container(
                                 margin: const EdgeInsets.only(top: 4),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: cardColor,
                                   borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.grey.shade200),
+                                  border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade200),
                                   boxShadow: [
                                     BoxShadow(
                                       color: Colors.black.withOpacity(0.1),
@@ -318,7 +330,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                     decoration: BoxDecoration(
                                       border: Border(
-                                        bottom: BorderSide(color: Colors.grey.shade200),
+                                        bottom: BorderSide(color: isDark ? Colors.grey.shade700 : Colors.grey.shade200),
                                       ),
                                     ),
                                     child: Row(
@@ -331,11 +343,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                             children: [
                                               Text(
                                                 username,
-                                                style: const TextStyle(fontWeight: FontWeight.w600),
+                                                style: TextStyle(fontWeight: FontWeight.w600, color: textColor),
                                               ),
                                               Text(
                                                 site,
-                                                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                                style: TextStyle(fontSize: 12, color: hintColor),
                                               ),
                                             ],
                                           ),
@@ -362,14 +374,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         // Username Field
                         Container(
                           decoration: BoxDecoration(
-                            color: Colors.grey.shade100,
+                            color: inputFillColor,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: TextFormField(
                             controller: _usernameController,
+                            style: TextStyle(color: textColor),
                             decoration: InputDecoration(
                               hintText: 'نام کاربری',
-                              prefixIcon: Icon(Icons.person_outline, color: Colors.grey.shade600),
+                              hintStyle: TextStyle(color: hintColor),
+                              prefixIcon: Icon(Icons.person_outline, color: hintColor),
                               border: InputBorder.none,
                               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                             ),
@@ -382,19 +396,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         // Password Field
                         Container(
                           decoration: BoxDecoration(
-                            color: Colors.grey.shade100,
+                            color: inputFillColor,
                             borderRadius: BorderRadius.circular(12),
                           ),
                       child: TextFormField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
+                        style: TextStyle(color: textColor),
                         decoration: InputDecoration(
                           hintText: 'رمز عبور',
-                          prefixIcon: Icon(Icons.lock_outline, color: Colors.grey.shade600),
+                          hintStyle: TextStyle(color: hintColor),
+                          prefixIcon: Icon(Icons.lock_outline, color: hintColor),
                           suffixIcon: IconButton(
                             icon: Icon(
                               _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                              color: Colors.grey.shade600,
+                              color: hintColor,
                             ),
                             onPressed: () {
                               setState(() {
@@ -414,15 +430,15 @@ class _LoginScreenState extends State<LoginScreen> {
                         // Remember me
                         Row(
                           children: [
-                            const Text(
+                            Text(
                               'مرا به خاطر بسپار',
-                              style: TextStyle(fontSize: 14),
+                              style: TextStyle(fontSize: 14, color: textColor),
                             ),
                             const Spacer(),
                             Switch(
                               value: _rememberMe,
                               onChanged: (v) => setState(() => _rememberMe = v),
-                              activeColor: const Color(0xFF1A1F36),
+                              activeColor: primaryColor,
                             ),
                           ],
                         ),
@@ -461,7 +477,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: ElevatedButton(
                             onPressed: _isLoading ? null : _submit,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF1A1F36),
+                              backgroundColor: primaryColor,
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),

@@ -494,16 +494,22 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Directionality(
+      builder: (context) {
+        final isDarkSheet = Theme.of(context).brightness == Brightness.dark;
+        final sheetBgColor = isDarkSheet ? const Color(0xFF1E1E1E) : Colors.white;
+        final textColor = isDarkSheet ? Colors.white : Colors.black87;
+        final hintColor = isDarkSheet ? Colors.grey.shade400 : Colors.grey.shade600;
+
+        return Directionality(
         textDirection: TextDirection.rtl,
         child: StatefulBuilder(
           builder: (context, setSheetState) => Container(
             padding: EdgeInsets.only(
               bottom: MediaQuery.of(context).viewInsets.bottom,
             ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            decoration: BoxDecoration(
+              color: sheetBgColor,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             child: Padding(
               padding: const EdgeInsets.all(20),
@@ -517,15 +523,15 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade300,
+                        color: isDarkSheet ? Colors.grey.shade600 : Colors.grey.shade300,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const Text(
+                  Text(
                     'شروع تایمر جدید',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 24),
@@ -534,11 +540,18 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                   DropdownButtonFormField<String>(
                     decoration: InputDecoration(
                       labelText: 'پروژه',
+                      labelStyle: TextStyle(color: hintColor),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      prefixIcon: const Icon(Icons.folder_outlined),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: isDarkSheet ? Colors.grey.shade700 : Colors.grey.shade300),
+                      ),
+                      prefixIcon: Icon(Icons.folder_outlined, color: hintColor),
                     ),
+                    dropdownColor: sheetBgColor,
+                    style: TextStyle(color: textColor),
                     value: selectedProject,
                     items: _projects.map((p) {
                       final name = p['name']?.toString() ?? '';
@@ -565,11 +578,18 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                   DropdownButtonFormField<String>(
                     decoration: InputDecoration(
                       labelText: 'تسک',
+                      labelStyle: TextStyle(color: hintColor),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      prefixIcon: const Icon(Icons.task_alt),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: isDarkSheet ? Colors.grey.shade700 : Colors.grey.shade300),
+                      ),
+                      prefixIcon: Icon(Icons.task_alt, color: hintColor),
                     ),
+                    dropdownColor: sheetBgColor,
+                    style: TextStyle(color: textColor),
                     value: selectedTask,
                     items: _tasks.map((t) {
                       final name = t['name']?.toString() ?? '';
@@ -591,11 +611,18 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                   DropdownButtonFormField<String>(
                     decoration: InputDecoration(
                       labelText: 'نوع فعالیت',
+                      labelStyle: TextStyle(color: hintColor),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      prefixIcon: const Icon(Icons.category_outlined),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: isDarkSheet ? Colors.grey.shade700 : Colors.grey.shade300),
+                      ),
+                      prefixIcon: Icon(Icons.category_outlined, color: hintColor),
                     ),
+                    dropdownColor: sheetBgColor,
+                    style: TextStyle(color: textColor),
                     value: selectedActivity,
                     items: _activityTypes.map((a) {
                       return DropdownMenuItem(
@@ -637,7 +664,8 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
             ),
           ),
         ),
-      ),
+      );
+      },
     );
   }
 
@@ -915,7 +943,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                   ? Center(
                       child: Text(
                         'هنوز تایمی ثبت نشده',
-                        style: TextStyle(color: Colors.grey.shade500),
+                        style: TextStyle(color: subtitleColor),
                       ),
                     )
                   : ListView.builder(
@@ -985,7 +1013,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                                         child: Text(
                                           'از زمان',
                                           style: TextStyle(
-                                            color: Colors.grey.shade500,
+                                            color: subtitleColor,
                                             fontSize: 11,
                                           ),
                                         ),
@@ -995,7 +1023,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                                         child: Text(
                                           'مدت',
                                           style: TextStyle(
-                                            color: Colors.grey.shade500,
+                                            color: subtitleColor,
                                             fontSize: 11,
                                           ),
                                           textAlign: TextAlign.center,
@@ -1006,7 +1034,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                                         child: Text(
                                           'نوع فعالیت',
                                           style: TextStyle(
-                                            color: Colors.grey.shade500,
+                                            color: subtitleColor,
                                             fontSize: 11,
                                           ),
                                           textAlign: TextAlign.left,
@@ -1073,7 +1101,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                                         child: Text(
                                           activityType,
                                           style: TextStyle(
-                                            color: Colors.grey.shade600,
+                                            color: subtitleColor,
                                             fontSize: 12,
                                           ),
                                           textAlign: TextAlign.left,

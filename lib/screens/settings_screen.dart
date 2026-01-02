@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   final ThemeMode currentThemeMode;
   final Function(ThemeMode) onThemeChanged;
 
@@ -10,7 +10,22 @@ class SettingsScreen extends StatelessWidget {
     required this.onThemeChanged,
   });
 
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late ThemeMode _selectedThemeMode;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedThemeMode = widget.currentThemeMode;
+  }
+
   void _showThemeBottomSheet(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -33,7 +48,7 @@ class SettingsScreen extends StatelessWidget {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
+                      color: isDark ? Colors.grey.shade600 : Colors.grey.shade300,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -56,9 +71,12 @@ class SettingsScreen extends StatelessWidget {
                   icon: Icons.light_mode,
                   title: 'روز',
                   subtitle: 'حالت روشن',
-                  isSelected: currentThemeMode == ThemeMode.light,
+                  isSelected: _selectedThemeMode == ThemeMode.light,
                   onTap: () {
-                    onThemeChanged(ThemeMode.light);
+                    setState(() {
+                      _selectedThemeMode = ThemeMode.light;
+                    });
+                    widget.onThemeChanged(ThemeMode.light);
                     Navigator.pop(context);
                   },
                 ),
@@ -70,9 +88,12 @@ class SettingsScreen extends StatelessWidget {
                   icon: Icons.dark_mode,
                   title: 'شب',
                   subtitle: 'حالت تاریک',
-                  isSelected: currentThemeMode == ThemeMode.dark,
+                  isSelected: _selectedThemeMode == ThemeMode.dark,
                   onTap: () {
-                    onThemeChanged(ThemeMode.dark);
+                    setState(() {
+                      _selectedThemeMode = ThemeMode.dark;
+                    });
+                    widget.onThemeChanged(ThemeMode.dark);
                     Navigator.pop(context);
                   },
                 ),
@@ -84,9 +105,12 @@ class SettingsScreen extends StatelessWidget {
                   icon: Icons.settings_brightness,
                   title: 'متناسب با سیستم',
                   subtitle: 'تنظیم خودکار بر اساس تنظیمات دستگاه',
-                  isSelected: currentThemeMode == ThemeMode.system,
+                  isSelected: _selectedThemeMode == ThemeMode.system,
                   onTap: () {
-                    onThemeChanged(ThemeMode.system);
+                    setState(() {
+                      _selectedThemeMode = ThemeMode.system;
+                    });
+                    widget.onThemeChanged(ThemeMode.system);
                     Navigator.pop(context);
                   },
                 ),
@@ -109,6 +133,7 @@ class SettingsScreen extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final primaryColor = Theme.of(context).primaryColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Material(
       color: isSelected
@@ -122,7 +147,7 @@ class SettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             border: Border.all(
-              color: isSelected ? primaryColor : Colors.grey.shade300,
+              color: isSelected ? primaryColor : (isDark ? Colors.grey.shade700 : Colors.grey.shade300),
               width: isSelected ? 2 : 1,
             ),
             borderRadius: BorderRadius.circular(12),
@@ -131,7 +156,7 @@ class SettingsScreen extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: isSelected ? primaryColor : Colors.grey.shade600,
+                color: isSelected ? primaryColor : (isDark ? Colors.grey.shade400 : Colors.grey.shade600),
                 size: 28,
               ),
               const SizedBox(width: 16),
@@ -152,7 +177,7 @@ class SettingsScreen extends StatelessWidget {
                       subtitle,
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey.shade600,
+                        color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
                       ),
                     ),
                   ],
@@ -170,7 +195,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String currentThemeText;
-    switch (currentThemeMode) {
+    switch (_selectedThemeMode) {
       case ThemeMode.light:
         currentThemeText = 'روز';
         break;
@@ -244,10 +269,10 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.info_outline),
-                    title: const Text('نسخه برنامه'),
-                    subtitle: const Text('1.0.0'),
+                  const ListTile(
+                    leading: Icon(Icons.info_outline),
+                    title: Text('نسخه برنامه'),
+                    subtitle: Text('1.0.0'),
                   ),
                 ],
               ),
