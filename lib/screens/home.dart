@@ -1451,100 +1451,76 @@ class _TasksPageState extends State<_TasksPage> {
     }
   }
 
+  Future<void> _refreshTasks() async {
+    setState(() {
+      _future = _loadTasks();
+    });
+    await _future;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Column(
       children: [
-        // Filter section with nice styling
+        // Filter section with nice styling - theme aware
         Container(
-          padding: const EdgeInsets.all(12.0),
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
           decoration: BoxDecoration(
-            color: Colors.grey.shade100,
+            color: isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade100,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.05),
+                color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
                 blurRadius: 4,
                 offset: const Offset(0, 2),
               ),
             ],
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.filter_list, size: 20),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'فیلتر وضعیت',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  const Spacer(),
-                  // Refresh button
-                  Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () {
-                        setState(() {
-                          _future = _loadTasks();
-                        });
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Icon(Icons.refresh, size: 16),
-                            SizedBox(width: 4),
-                            Text('بروزرسانی', style: TextStyle(fontSize: 12)),
-                          ],
-                        ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _statusOptions.map((option) {
+                final isSelected = _selectedStatus == option['value'];
+                return Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: FilterChip(
+                    selected: isSelected,
+                    label: Text(
+                      option['label']!,
+                      style: TextStyle(
+                        color: isSelected
+                            ? Colors.white
+                            : (isDark ? Colors.white70 : Colors.black87),
+                        fontSize: 13,
                       ),
                     ),
+                    selectedColor: Colors.blue,
+                    backgroundColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+                    checkmarkColor: Colors.white,
+                    elevation: isSelected ? 2 : 0,
+                    pressElevation: 2,
+                    side: BorderSide(
+                      color: isSelected
+                          ? Colors.blue
+                          : (isDark ? Colors.grey.shade700 : Colors.grey.shade300),
+                    ),
+                    onSelected: (_) => _onStatusChanged(option['value']!),
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // Filter chips
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _statusOptions.map((option) {
-                    final isSelected = _selectedStatus == option['value'];
-                    return Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: FilterChip(
-                        selected: isSelected,
-                        label: Text(
-                          option['label']!,
-                          style: TextStyle(
-                            color: isSelected ? Colors.white : Colors.black87,
-                            fontSize: 13,
-                          ),
-                        ),
-                        selectedColor: Colors.blue,
-                        backgroundColor: Colors.white,
-                        checkmarkColor: Colors.white,
-                        elevation: isSelected ? 2 : 0,
-                        pressElevation: 2,
-                        onSelected: (_) => _onStatusChanged(option['value']!),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ],
+                );
+              }).toList(),
+            ),
           ),
         ),
-        // Tasks list
+        // Tasks list with pull to refresh
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: FutureBuilder<List<Map<String, dynamic>>>(
-              future: _future,
-              builder: (context, snapshot) {
+          child: RefreshIndicator(
+            onRefresh: _refreshTasks,
+            child: Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+                future: _future,
+                builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
@@ -1704,6 +1680,7 @@ class _TasksPageState extends State<_TasksPage> {
                 );
               },
             ),
+          ),
           ),
         ),
       ],
