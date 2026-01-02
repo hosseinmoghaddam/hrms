@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../services/erpnext_api.dart';
 import '../services/auth_storage.dart';
 import 'task_detail_screen.dart';
+import 'settings_screen.dart';
+import '../main.dart';
 
 class HomeScreen extends StatefulWidget {
   final String? user;
@@ -159,6 +161,29 @@ class _UserPageState extends State<_UserPage> {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+
+          // Settings button
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.settings),
+              title: const Text('تنظیمات'),
+              trailing: const Icon(Icons.arrow_back_ios, size: 16),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (context) => SettingsScreen(
+                      currentThemeMode: MyApp.getThemeMode(),
+                      onThemeChanged: (mode) {
+                        MyApp.setThemeMode(mode);
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: _isLoggingOut ? null : _handleLogout,
@@ -831,9 +856,13 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
         (_isTimerRunning ? currentElapsed : Duration.zero);
 
     final primaryColor = Theme.of(context).primaryColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final backgroundColor = isDark ? Theme.of(context).scaffoldBackgroundColor : Colors.grey.shade50;
+    final textColor = isDark ? Colors.white : Colors.grey.shade800;
+    final subtitleColor = isDark ? Colors.grey.shade400 : Colors.grey.shade500;
 
     return Container(
-      color: Colors.grey.shade50,
+      color: backgroundColor,
       child: SafeArea(
         child: Column(
           children: [
@@ -843,7 +872,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
             Text(
               _formatDuration(totalDuration),
               style: TextStyle(
-                color: Colors.grey.shade800,
+                color: textColor,
                 fontSize: 56,
                 fontWeight: FontWeight.w300,
                 fontFamily: 'monospace',
@@ -856,7 +885,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
             Text(
               _isTimerRunning ? _formatDuration(currentElapsed) : '00:00.00',
               style: TextStyle(
-                color: _isTimerRunning ? primaryColor : Colors.grey.shade400,
+                color: _isTimerRunning ? primaryColor : subtitleColor,
                 fontSize: 20,
                 fontFamily: 'monospace',
               ),
@@ -910,7 +939,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                 decoration: BoxDecoration(
-                                  color: Colors.grey.shade100,
+                                  color: isDark ? Colors.grey.shade800 : Colors.grey.shade100,
                                   borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
                                 ),
                                 child: Row(
@@ -921,7 +950,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 13,
-                                          color: Colors.grey.shade800,
+                                          color: isDark ? Colors.grey.shade200 : Colors.grey.shade800,
                                         ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
