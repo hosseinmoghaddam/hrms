@@ -67,7 +67,7 @@ class _MyAppState extends State<MyApp> {
         brightness: Brightness.light,
         primarySwatch: Colors.blue,
         primaryColor: Colors.blue,
-        fontFamily: 'Vazir',
+        fontFamily: 'IranSans',
         scaffoldBackgroundColor: Colors.grey.shade50,
         colorScheme: ColorScheme.light(
           primary: Colors.blue,
@@ -122,7 +122,7 @@ class _MyAppState extends State<MyApp> {
         brightness: Brightness.dark,
         primarySwatch: Colors.blue,
         primaryColor: Colors.blue,
-        fontFamily: 'Vazir',
+        fontFamily: 'IranSans',
         scaffoldBackgroundColor: const Color(0xFF121212),
         colorScheme: const ColorScheme.dark(
           primary: Colors.blue,
