@@ -34,6 +34,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // عناوین تب‌ها (به ترتیب از راست به چپ)
+    final tabTitles = ['کاربر', 'پروژه ها', 'تایم', 'تسک ها', 'گزارش'];
+
     // صفحات مربوط به هر تب (به ترتیب از راست به چپ)
     final pages = <Widget>[
       _UserPage(user: widget.user, site: widget.site, cookie: widget.cookie),
@@ -51,8 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Scaffold(
         // Hide AppBar only for Time tab (index 2)
         appBar: _selectedIndex == 2 ? null : AppBar(
-          title: const Text('HRMS'),
-          centerTitle: true,
+          title: Text(tabTitles[_selectedIndex]),
+          centerTitle: false,
         ),
         body: pages[_selectedIndex],
         bottomNavigationBar: BottomNavigationBar(
@@ -238,55 +241,78 @@ class _ProjectsPageState extends State<_ProjectsPage> {
     return ErpNextApi.getUserProjects(widget.site!, widget.cookie!);
   }
 
+  Future<void> _refreshProjects() async {
+    setState(() {
+      _future = _loadProjects();
+    });
+    await _future;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(12.0),
-      child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(
-              child: Text(
-                'خطا در دریافت پروژه‌ها:\n${snapshot.error}',
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
-          final projects = snapshot.data ?? <Map<String, dynamic>>[];
-          if (projects.isEmpty) {
-            return const Center(
-              child: Text('هیچ پروژه‌ای یافت نشد.'),
-            );
-          }
-
-          return ListView.separated(
-            itemCount: projects.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final p = projects[index];
-              final name = p['name']?.toString() ?? '';
-              final projectName = p['project_name']?.toString() ?? name;
-              final status = p['status']?.toString() ?? '';
-
-              return Card(
-                child: ListTile(
-                  title: Text(
-                    projectName,
-                    textAlign: TextAlign.right,
-                  ),
-                  subtitle: Text(
-                    'کد: $name${status.isNotEmpty ? ' | وضعیت: $status' : ''}',
-                    textAlign: TextAlign.right,
+    return RefreshIndicator(
+      onRefresh: _refreshProjects,
+      child: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: _future,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.7,
+                  child: Center(
+                    child: Text(
+                      'خطا در دریافت پروژه‌ها:\n${snapshot.error}',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               );
-            },
-          );
-        },
+            }
+            final projects = snapshot.data ?? <Map<String, dynamic>>[];
+            if (projects.isEmpty) {
+              return SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.7,
+                  child: const Center(
+                    child: Text('هیچ پروژه‌ای یافت نشد.'),
+                  ),
+                ),
+              );
+            }
+
+            return ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: projects.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final p = projects[index];
+                final name = p['name']?.toString() ?? '';
+                final projectName = p['project_name']?.toString() ?? name;
+                final status = p['status']?.toString() ?? '';
+
+                return Card(
+                  child: ListTile(
+                    title: Text(
+                      projectName,
+                      textAlign: TextAlign.right,
+                    ),
+                    subtitle: Text(
+                      'کد: $name${status.isNotEmpty ? ' | وضعیت: $status' : ''}',
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
