@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/erpnext_api.dart';
 import '../services/auth_storage.dart';
+import '../services/app_settings.dart';
 import 'task_detail_screen.dart';
 import 'settings_screen.dart';
 import '../main.dart';
@@ -302,7 +303,7 @@ class _TimePage extends StatefulWidget {
   State<_TimePage> createState() => _TimePageState();
 }
 
-class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
+class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, WidgetsBindingObserver {
   // Timer state
   bool _isTimerRunning = false;
   bool _hasActiveTimesheet = false;
@@ -336,6 +337,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tickController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 100),
@@ -350,9 +352,18 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tickController.dispose();
     _stopwatch.stop();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // App came back to foreground, check for active timer
+      _checkActiveTimesheet();
+    }
   }
 
   Future<void> _loadInitialData() async {
@@ -415,6 +426,13 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
       bool foundDraftTimesheet = false;
       String? draftTimesheetName;
 
+      // For resuming active timer
+      bool foundActiveTimer = false;
+      String? activeTimerFromTime;
+      int activeTimerLogIndex = -1;
+      String? activeTimerProject;
+      String? activeTimerTask;
+
       for (var ts in timesheets) {
         final detail = await ErpNextApi.getTimesheetDetail(
           widget.site!,
@@ -425,9 +443,21 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
           final timeLogs = detail['time_logs'] as List?;
           List<Map<String, dynamic>> logs = [];
           if (timeLogs != null) {
-            for (var log in timeLogs) {
+            for (int i = 0; i < timeLogs.length; i++) {
+              final log = timeLogs[i];
               totalHours += (log['hours'] as num?)?.toDouble() ?? 0.0;
               logs.add(Map<String, dynamic>.from(log as Map));
+
+              // Check if this time log is not completed (active timer)
+              final completed = log['completed'] ?? 0;
+              if (completed == 0 && !foundActiveTimer && (detail['docstatus'] ?? 0) == 0) {
+                foundActiveTimer = true;
+                activeTimerFromTime = log['from_time']?.toString();
+                activeTimerLogIndex = i;
+                activeTimerProject = log['project']?.toString();
+                activeTimerTask = log['task']?.toString();
+                draftTimesheetName = ts['name'];
+              }
             }
           }
 
@@ -442,7 +472,9 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
           // Check if this is a draft timesheet (can add more time logs)
           if ((detail['docstatus'] ?? 0) == 0 && !foundDraftTimesheet) {
             foundDraftTimesheet = true;
-            draftTimesheetName = ts['name'];
+            if (draftTimesheetName == null) {
+              draftTimesheetName = ts['name'];
+            }
           }
         }
       }
@@ -453,10 +485,57 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
         _hasActiveTimesheet = foundDraftTimesheet;
         _activeTimesheetName = draftTimesheetName;
       });
+
+      // Resume active timer if found
+      if (foundActiveTimer && activeTimerFromTime != null && !_isTimerRunning) {
+        _resumeTimer(
+          fromTime: activeTimerFromTime,
+          logIndex: activeTimerLogIndex,
+          project: activeTimerProject,
+          task: activeTimerTask,
+        );
+      }
     } catch (e) {
       debugPrint('Error checking timesheets: $e');
     }
   }
+
+  void _resumeTimer({
+    required String fromTime,
+    required int logIndex,
+    String? project,
+    String? task,
+  }) {
+    try {
+      // Parse from_time and calculate elapsed duration
+      final startTime = DateTime.parse(fromTime);
+      final now = DateTime.now();
+      final elapsed = now.difference(startTime);
+
+      if (elapsed.isNegative) return; // Invalid time
+
+      // Set the stopwatch to the elapsed time
+      _stopwatch.reset();
+      // We can't set stopwatch directly, so we'll track the start time differently
+      _timerStartTime = startTime;
+      _useStartTimeForTimer = true;
+
+      setState(() {
+        _isTimerRunning = true;
+        _currentTimeLogIndex = logIndex;
+        _currentProject = project;
+        _currentTask = task;
+      });
+
+      _stopwatch.start();
+    } catch (e) {
+      debugPrint('Error resuming timer: $e');
+    }
+  }
+
+  // For tracking resumed timer
+  DateTime? _timerStartTime;
+  bool _useStartTimeForTimer = false;
 
   String _formatDuration(Duration duration) {
     final hours = duration.inHours.toString().padLeft(2, '0');
@@ -471,6 +550,30 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
   }
 
   Future<void> _showTimerBottomSheet() async {
+    // Check if we should reuse last timer settings (only for "شروع تایمر" button, not "شروع")
+    // This means only when there's an active timesheet
+    if (_hasActiveTimesheet) {
+      final reuseSettings = await AppSettings.getReuseTimerSettings();
+
+      if (reuseSettings) {
+        // Load last timer settings
+        final lastSettings = await AppSettings.getLastTimerSettings();
+        final lastProject = lastSettings['project'];
+        final lastTask = lastSettings['task'];
+        final lastActivity = lastSettings['activityType'];
+
+        // If we have valid last settings, use them directly without showing bottom sheet
+        if (lastProject != null || lastActivity != null) {
+          await _startTimer(
+            project: lastProject,
+            task: lastTask,
+            activityType: lastActivity ?? (_activityTypes.isNotEmpty ? _activityTypes.first : 'Execution'),
+          );
+          return;
+        }
+      }
+    }
+
     String? selectedProject;
     String? selectedTask;
     String selectedActivity = _activityTypes.isNotEmpty ? _activityTypes.first : 'Execution';
@@ -722,10 +825,20 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
         _currentTask = task;
         _stopwatch.reset();
         _stopwatch.start();
+        _useStartTimeForTimer = false;
+        _timerStartTime = null;
         setState(() {
           _isTimerRunning = true;
           _isLoading = false;
         });
+
+        // Save timer settings for reuse
+        await AppSettings.saveLastTimerSettings(
+          project: project,
+          task: task,
+          activityType: activityType,
+        );
+
         // Reload time logs list
         await _checkActiveTimesheet();
       }
@@ -743,7 +856,15 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
     if (!_isTimerRunning || _activeTimesheetName == null) return;
 
     _stopwatch.stop();
-    final hours = _stopwatch.elapsed.inSeconds / 3600.0;
+
+    // Calculate hours based on the correct elapsed time
+    double hours;
+    if (_useStartTimeForTimer && _timerStartTime != null) {
+      final elapsed = DateTime.now().difference(_timerStartTime!);
+      hours = elapsed.inSeconds / 3600.0;
+    } else {
+      hours = _stopwatch.elapsed.inSeconds / 3600.0;
+    }
 
     setState(() => _isLoading = true);
 
@@ -760,6 +881,8 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
         _isTimerRunning = false;
         _totalTodayHours += hours;
         _isLoading = false;
+        _useStartTimeForTimer = false;
+        _timerStartTime = null;
       });
       // Reload time logs list
       await _checkActiveTimesheet();
@@ -876,9 +999,17 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
       );
     }
 
-    final currentElapsed = _isTimerRunning
-        ? _stopwatch.elapsed
-        : Duration.zero;
+    Duration currentElapsed;
+    if (_isTimerRunning) {
+      if (_useStartTimeForTimer && _timerStartTime != null) {
+        // Use server start time for accurate elapsed calculation
+        currentElapsed = DateTime.now().difference(_timerStartTime!);
+      } else {
+        currentElapsed = _stopwatch.elapsed;
+      }
+    } else {
+      currentElapsed = Duration.zero;
+    }
 
     final totalDuration = Duration(seconds: (_totalTodayHours * 3600).round()) +
         (_isTimerRunning ? currentElapsed : Duration.zero);
@@ -894,51 +1025,59 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin {
       child: SafeArea(
         child: Column(
           children: [
-            const SizedBox(height: 40),
-
-            // Main timer display (total today)
-            Text(
-              _formatDuration(totalDuration),
-              style: TextStyle(
-                color: textColor,
-                fontSize: 56,
-                fontWeight: FontWeight.w300,
-                fontFamily: 'monospace',
-                letterSpacing: 4,
-              ),
-            ),
-
-            // Current timer (if running) - smaller below main timer
-            const SizedBox(height: 8),
-            Text(
-              _isTimerRunning ? _formatDuration(currentElapsed) : '00:00.00',
-              style: TextStyle(
-                color: _isTimerRunning ? primaryColor : subtitleColor,
-                fontSize: 20,
-                fontFamily: 'monospace',
-              ),
-            ),
-
-            // Current project/task info
-            if (_isTimerRunning && (_currentProject != null || _currentTask != null)) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                decoration: BoxDecoration(
-                  color: primaryColor.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _currentProject ?? _currentTask ?? '',
-                  style: TextStyle(color: primaryColor, fontSize: 13),
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 24),
-
-            // Time logs list - grouped by timesheet
+            // Top half - Timer display centered
             Expanded(
+              flex: 1,
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Main timer display (total today)
+                    Text(
+                      _formatDuration(totalDuration),
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 56,
+                        fontWeight: FontWeight.w300,
+                        fontFamily: 'monospace',
+                        letterSpacing: 4,
+                      ),
+                    ),
+
+                    // Current timer (if running) - smaller below main timer
+                    const SizedBox(height: 8),
+                    Text(
+                      _isTimerRunning ? _formatDuration(currentElapsed) : '00:00.00',
+                      style: TextStyle(
+                        color: _isTimerRunning ? primaryColor : subtitleColor,
+                        fontSize: 20,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+
+                    // Current project/task info
+                    if (_isTimerRunning && (_currentProject != null || _currentTask != null)) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: primaryColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          _currentProject ?? _currentTask ?? '',
+                          style: TextStyle(color: primaryColor, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+
+            // Bottom half - Time logs list
+            Expanded(
+              flex: 2,
               child: _todayTimeLogs.isEmpty
                   ? Center(
                       child: Text(

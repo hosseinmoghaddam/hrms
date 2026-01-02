@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/app_settings.dart';
 
 class SettingsScreen extends StatefulWidget {
   final ThemeMode currentThemeMode;
@@ -16,11 +17,20 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late ThemeMode _selectedThemeMode;
+  bool _reuseTimerSettings = false;
 
   @override
   void initState() {
     super.initState();
     _selectedThemeMode = widget.currentThemeMode;
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final reuseSettings = await AppSettings.getReuseTimerSettings();
+    setState(() {
+      _reuseTimerSettings = reuseSettings;
+    });
   }
 
   void _showThemeBottomSheet(BuildContext context) {
@@ -243,6 +253,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: Text(currentThemeText),
                     trailing: const Icon(Icons.arrow_back_ios, size: 16),
                     onTap: () => _showThemeBottomSheet(context),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // Timer section
+            Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text(
+                      'تایمر',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: Theme.of(context).primaryColor,
+                      ),
+                    ),
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.repeat),
+                    title: const Text('استفاده از تنظیمات قبلی'),
+                    subtitle: const Text('پروژه، تسک و نوع فعالیت آخرین تایمر'),
+                    value: _reuseTimerSettings,
+                    onChanged: (value) async {
+                      setState(() {
+                        _reuseTimerSettings = value;
+                      });
+                      await AppSettings.setReuseTimerSettings(value);
+                      if (!value) {
+                        await AppSettings.clearLastTimerSettings();
+                      }
+                    },
                   ),
                 ],
               ),
