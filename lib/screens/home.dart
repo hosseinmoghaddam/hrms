@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/erpnext_api.dart';
 import '../services/auth_storage.dart';
 import '../services/app_settings.dart';
+import '../services/timer_notification_service.dart';
 import 'task_detail_screen.dart';
 import 'settings_screen.dart';
 import '../main.dart';
@@ -361,8 +362,57 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // App came back to foreground, check for active timer
+      // App came back to foreground, stop notification and check for active timer
+      TimerNotificationService.stopTimer();
       _checkActiveTimesheet();
+    } else if (state == AppLifecycleState.paused) {
+      // App went to background, show notification if there's an active draft timesheet
+      _startNotificationIfNeeded();
+    }
+  }
+
+  Future<void> _startNotificationIfNeeded() async {
+    if (!_hasActiveTimesheet) return;
+
+    // Calculate start time for notification
+    DateTime startTime;
+    if (_useStartTimeForTimer && _timerStartTime != null) {
+      startTime = _timerStartTime!;
+    } else if (_isTimerRunning) {
+      // Calculate from stopwatch
+      startTime = DateTime.now().subtract(_stopwatch.elapsed);
+    } else {
+      // Use current time as fallback - no active timer
+      startTime = DateTime.now();
+    }
+
+    // Total hours before current timer started
+    // This is the sum of all completed time logs today
+    final totalHoursBeforeTimer = _isTimerRunning ? _totalTodayHours : _totalTodayHours;
+
+    await TimerNotificationService.startTimer(
+      startTime: startTime,
+      totalHoursBeforeTimer: totalHoursBeforeTimer,
+      hasActiveTimesheet: _hasActiveTimesheet,
+      isTimerRunning: _isTimerRunning,
+      onDataReceived: _handleNotificationData,
+    );
+  }
+
+  void _handleNotificationData(Map<String, dynamic> data) {
+    final action = data['action'];
+    if (action == null) return;
+
+    switch (action) {
+      case 'complete':
+        _stopTimer();
+        break;
+      case 'start_timer':
+        _showTimerBottomSheet();
+        break;
+      case 'submit':
+        _submitTimesheet();
+        break;
     }
   }
 
@@ -884,6 +934,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
         _useStartTimeForTimer = false;
         _timerStartTime = null;
       });
+
       // Reload time logs list
       await _checkActiveTimesheet();
     } catch (e) {
@@ -942,6 +993,12 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
           _stopwatch.reset();
           _isLoading = false;
         });
+
+        // Stop notification since no active timesheet
+        if (TimerNotificationService.isRunning) {
+          TimerNotificationService.stopTimer();
+        }
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('تایم‌شیت با موفقیت ثبت شد')),

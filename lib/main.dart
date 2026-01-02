@@ -3,9 +3,14 @@ import 'screens/splash.dart';
 import 'screens/login.dart';
 import 'screens/home.dart';
 import 'services/theme_storage.dart';
+import 'services/timer_notification_service.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize timer notification service
+  await TimerNotificationService.init();
+
   runApp(MyApp(key: MyApp.appKey));
 }
 
@@ -77,7 +82,7 @@ class _MyAppState extends State<MyApp> {
           foregroundColor: Colors.white,
           iconTheme: const IconThemeData(color: Colors.white),
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           elevation: 1,
           color: Colors.white,
           shape: RoundedRectangleBorder(
@@ -132,7 +137,7 @@ class _MyAppState extends State<MyApp> {
           foregroundColor: Colors.white,
           iconTheme: IconThemeData(color: Colors.white),
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           elevation: 1,
           color: const Color(0xFF1E1E1E),
           shape: RoundedRectangleBorder(
