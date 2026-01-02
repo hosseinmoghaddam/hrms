@@ -350,6 +350,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
   // Employee ID
   String? _employeeId;
   bool _isLoading = true;
+  bool _isInitialDataLoaded = false; // تا وقتی این true نشود، skeleton نمایش داده می‌شود
   String? _errorMessage;
 
   // Lists for dropdown
@@ -472,6 +473,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
         _isLoading = false;
         if (empId == null) {
           _errorMessage = 'کارمند یافت نشد. لطفا پروفایل کارمند خود را بررسی کنید.';
+          _isInitialDataLoaded = true; // برای نمایش خطا
         }
       });
 
@@ -480,6 +482,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
     } catch (e) {
       setState(() {
         _isLoading = false;
+        _isInitialDataLoaded = true; // برای نمایش خطا
         _errorMessage = 'خطا در بارگذاری: $e';
       });
     }
@@ -560,6 +563,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
         _todayTimeLogs = groupedTimesheets.reversed.toList(); // Reversed - newest first
         _hasActiveTimesheet = foundDraftTimesheet;
         _activeTimesheetName = draftTimesheetName;
+        _isInitialDataLoaded = true; // داده‌ها کامل لود شدند
       });
 
       // Resume active timer if found
@@ -1050,10 +1054,122 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
     }
   }
 
+  Widget _buildSkeletonLoader(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final baseColor = isDark ? Colors.grey.shade800 : Colors.grey.shade300;
+    final highlightColor = isDark ? Colors.grey.shade700 : Colors.grey.shade100;
+    final backgroundColor = isDark ? Theme.of(context).scaffoldBackgroundColor : Colors.grey.shade50;
+
+    return Container(
+      color: backgroundColor,
+      child: SafeArea(
+        child: Column(
+          children: [
+            // Top half - Timer skeleton
+            Expanded(
+              flex: 1,
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Main timer skeleton
+                    _buildShimmerBox(width: 250, height: 60, baseColor: baseColor, highlightColor: highlightColor),
+                    const SizedBox(height: 16),
+                    // Secondary timer skeleton
+                    _buildShimmerBox(width: 120, height: 24, baseColor: baseColor, highlightColor: highlightColor),
+                    const SizedBox(height: 40),
+                  ],
+                ),
+              ),
+            ),
+            // Bottom half - List skeleton
+            Expanded(
+              flex: 2,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 8),
+                    // Timesheet header skeleton
+                    _buildShimmerBox(width: double.infinity, height: 40, baseColor: baseColor, highlightColor: highlightColor, borderRadius: 8),
+                    const SizedBox(height: 8),
+                    // Time logs skeleton
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: 3,
+                        itemBuilder: (context, index) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _buildShimmerBox(
+                              width: double.infinity,
+                              height: 60,
+                              baseColor: baseColor,
+                              highlightColor: highlightColor,
+                              borderRadius: 8,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    // Buttons skeleton
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _buildShimmerBox(
+                              width: double.infinity,
+                              height: 56,
+                              baseColor: baseColor,
+                              highlightColor: highlightColor,
+                              borderRadius: 28,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _buildShimmerBox(
+                              width: double.infinity,
+                              height: 56,
+                              baseColor: baseColor,
+                              highlightColor: highlightColor,
+                              borderRadius: 28,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 25),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShimmerBox({
+    required double width,
+    required double height,
+    required Color baseColor,
+    required Color highlightColor,
+    double borderRadius = 4,
+  }) {
+    return _ShimmerWidget(
+      width: width,
+      height: height,
+      baseColor: baseColor,
+      highlightColor: highlightColor,
+      borderRadius: borderRadius,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_isLoading && _employeeId == null) {
-      return const Center(child: CircularProgressIndicator());
+    // نمایش skeleton تا وقتی داده‌ها کامل لود نشوند
+    if (!_isInitialDataLoaded && _errorMessage == null) {
+      return _buildSkeletonLoader(context);
     }
 
     if (_errorMessage != null && _employeeId == null) {
@@ -1162,14 +1278,26 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
             Expanded(
               flex: 2,
               child: _todayTimeLogs.isEmpty
-                  ? Center(
-                      child: Text(
-                        'هنوز تایمی ثبت نشده',
-                        style: TextStyle(color: subtitleColor),
+                  ? RefreshIndicator(
+                      onRefresh: _checkActiveTimesheet,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: SizedBox(
+                          height: MediaQuery.of(context).size.height * 0.4,
+                          child: Center(
+                            child: Text(
+                              'هنوز تایمی ثبت نشده',
+                              style: TextStyle(color: subtitleColor),
+                            ),
+                          ),
+                        ),
                       ),
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  : RefreshIndicator(
+                      onRefresh: _checkActiveTimesheet,
+                      child: ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       itemCount: _todayTimeLogs.length,
                       itemBuilder: (context, tsIndex) {
                         final timesheet = _todayTimeLogs[tsIndex];
@@ -1341,6 +1469,7 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
                         );
                       },
                     ),
+                  ),
             ),
 
             // Buttons at bottom
@@ -1994,3 +2123,78 @@ class _ReportsPage extends StatelessWidget {
     return const Center(child: Text('گزارش'));
   }
 }
+
+// Shimmer Widget for skeleton loading
+class _ShimmerWidget extends StatefulWidget {
+  final double width;
+  final double height;
+  final Color baseColor;
+  final Color highlightColor;
+  final double borderRadius;
+
+  const _ShimmerWidget({
+    required this.width,
+    required this.height,
+    required this.baseColor,
+    required this.highlightColor,
+    this.borderRadius = 4,
+  });
+
+  @override
+  State<_ShimmerWidget> createState() => _ShimmerWidgetState();
+}
+
+class _ShimmerWidgetState extends State<_ShimmerWidget> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat();
+    _animation = Tween<double>(begin: -1.0, end: 2.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      child: null,
+      builder: (context, child) {
+        return Container(
+          width: widget.width,
+          height: widget.height,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.borderRadius),
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                widget.baseColor,
+                widget.highlightColor,
+                widget.baseColor,
+              ],
+              stops: [
+                (_animation.value - 0.3).clamp(0.0, 1.0),
+                _animation.value.clamp(0.0, 1.0),
+                (_animation.value + 0.3).clamp(0.0, 1.0),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
