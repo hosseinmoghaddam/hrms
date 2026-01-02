@@ -1458,77 +1458,348 @@ class _TasksPageState extends State<_TasksPage> {
     await _future;
   }
 
+  void _showAddTaskBottomSheet(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final subjectController = TextEditingController();
+    final descriptionController = TextEditingController();
+    String? selectedProject;
+    String selectedStatus = 'Open';
+    String selectedPriority = 'Medium';
+
+    List<Map<String, dynamic>> projects = [];
+    bool isLoadingProjects = true;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            // Load projects on first build
+            if (isLoadingProjects) {
+              ErpNextApi.getProjects(widget.site!, widget.cookie!).then((loadedProjects) {
+                setModalState(() {
+                  projects = loadedProjects;
+                  isLoadingProjects = false;
+                });
+              }).catchError((e) {
+                setModalState(() {
+                  isLoadingProjects = false;
+                });
+              });
+            }
+
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(context).viewInsets.bottom,
+                  left: 16,
+                  right: 16,
+                  top: 16,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Handle bar
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade400,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      // Title
+                      Text(
+                        'افزودن تسک جدید',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 20),
+                      // Subject field
+                      TextField(
+                        controller: subjectController,
+                        decoration: InputDecoration(
+                          labelText: 'عنوان تسک *',
+                          prefixIcon: const Icon(Icons.title),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      // Project dropdown
+                      DropdownButtonFormField<String>(
+                        value: selectedProject,
+                        decoration: InputDecoration(
+                          labelText: 'پروژه',
+                          prefixIcon: const Icon(Icons.folder_outlined),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        dropdownColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+                        items: isLoadingProjects
+                            ? [const DropdownMenuItem(value: null, child: Text('در حال بارگذاری...'))]
+                            : [
+                                const DropdownMenuItem(value: null, child: Text('بدون پروژه')),
+                                ...projects.map((p) => DropdownMenuItem(
+                                  value: p['name']?.toString(),
+                                  child: Text(
+                                    p['project_name']?.toString() ?? p['name']?.toString() ?? '',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )),
+                              ],
+                        onChanged: (value) {
+                          setModalState(() {
+                            selectedProject = value;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      // Status and Priority row
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: selectedStatus,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: 'وضعیت',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                              ),
+                              dropdownColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+                              items: const [
+                                DropdownMenuItem(value: 'Open', child: Text('باز')),
+                                DropdownMenuItem(value: 'Working', child: Text('در حال انجام')),
+                                DropdownMenuItem(value: 'Pending Review', child: Text('در انتظار بررسی')),
+                                DropdownMenuItem(value: 'Completed', child: Text('تکمیل شده')),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setModalState(() {
+                                    selectedStatus = value;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: selectedPriority,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: 'اولویت',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                              ),
+                              dropdownColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+                              items: const [
+                                DropdownMenuItem(value: 'Low', child: Text('کم')),
+                                DropdownMenuItem(value: 'Medium', child: Text('متوسط')),
+                                DropdownMenuItem(value: 'High', child: Text('بالا')),
+                                DropdownMenuItem(value: 'Urgent', child: Text('فوری')),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setModalState(() {
+                                    selectedPriority = value;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      // Description field
+                      TextField(
+                        controller: descriptionController,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          labelText: 'توضیحات',
+                          prefixIcon: const Padding(
+                            padding: EdgeInsets.only(bottom: 48),
+                            child: Icon(Icons.description_outlined),
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          alignLabelWithHint: true,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      // Submit button
+                      SizedBox(
+                        height: 50,
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            if (subjectController.text.trim().isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('لطفاً عنوان تسک را وارد کنید')),
+                              );
+                              return;
+                            }
+
+                            try {
+                              await ErpNextApi.createTask(
+                                widget.site!,
+                                widget.cookie!,
+                                subject: subjectController.text.trim(),
+                                project: selectedProject,
+                                status: selectedStatus,
+                                priority: selectedPriority,
+                                description: descriptionController.text.trim().isNotEmpty
+                                    ? descriptionController.text.trim()
+                                    : null,
+                              );
+
+                              if (context.mounted) {
+                                Navigator.pop(context);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('تسک با موفقیت ایجاد شد'),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                                // Refresh tasks list
+                                _refreshTasks();
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('خطا: $e'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.blue,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text(
+                            'ایجاد تسک',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Column(
-      children: [
-        // Filter section with nice styling - theme aware
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade100,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: _statusOptions.map((option) {
-                final isSelected = _selectedStatus == option['value'];
-                return Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: FilterChip(
-                    selected: isSelected,
-                    label: Text(
-                      option['label']!,
-                      style: TextStyle(
-                        color: isSelected
-                            ? Colors.white
-                            : (isDark ? Colors.white70 : Colors.black87),
-                        fontSize: 13,
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _showAddTaskBottomSheet(context),
+        backgroundColor: Colors.blue,
+        child: const Icon(Icons.add, color: Colors.white),
+      ),
+      body: Column(
+        children: [
+          // Filter section with nice styling - theme aware
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade100,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _statusOptions.map((option) {
+                  final isSelected = _selectedStatus == option['value'];
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: FilterChip(
+                      selected: isSelected,
+                      label: Text(
+                        option['label']!,
+                        style: TextStyle(
+                          color: isSelected
+                              ? Colors.white
+                              : (isDark ? Colors.white70 : Colors.black87),
+                          fontSize: 13,
+                        ),
                       ),
+                      selectedColor: Colors.blue,
+                      backgroundColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+                      checkmarkColor: Colors.white,
+                      elevation: isSelected ? 2 : 0,
+                      pressElevation: 2,
+                      side: BorderSide(
+                        color: isSelected
+                            ? Colors.blue
+                            : (isDark ? Colors.grey.shade700 : Colors.grey.shade300),
+                      ),
+                      onSelected: (_) => _onStatusChanged(option['value']!),
                     ),
-                    selectedColor: Colors.blue,
-                    backgroundColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
-                    checkmarkColor: Colors.white,
-                    elevation: isSelected ? 2 : 0,
-                    pressElevation: 2,
-                    side: BorderSide(
-                      color: isSelected
-                          ? Colors.blue
-                          : (isDark ? Colors.grey.shade700 : Colors.grey.shade300),
-                    ),
-                    onSelected: (_) => _onStatusChanged(option['value']!),
-                  ),
-                );
-              }).toList(),
+                  );
+                }).toList(),
+              ),
             ),
           ),
-        ),
-        // Tasks list with pull to refresh
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _refreshTasks,
-            child: Padding(
-              padding: const EdgeInsets.all(12.0),
-              child: FutureBuilder<List<Map<String, dynamic>>>(
-                future: _future,
-                builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
+          // Tasks list with pull to refresh
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _refreshTasks,
+              child: Padding(
+                padding: const EdgeInsets.all(12.0),
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _future,
+                  builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
                         const Icon(Icons.error_outline, size: 48, color: Colors.red),
                         const SizedBox(height: 12),
                         Text(
@@ -1683,7 +1954,8 @@ class _TasksPageState extends State<_TasksPage> {
           ),
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 }

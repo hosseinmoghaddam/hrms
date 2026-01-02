@@ -127,14 +127,22 @@ class ErpNextApi {
     String cookie, {
     Duration timeout = const Duration(seconds: 10),
   }) async {
+    return getProjects(site, cookie, timeout: timeout);
+  }
+
+  /// Fetch all projects from ERPNext
+  static Future<List<Map<String, dynamic>>> getProjects(
+    String site,
+    String cookie, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
     final parsed = Uri.parse(site);
     // فیلدها را بر اساس ساختار DocType خود تنظیم کنید
     final uri = parsed.replace(
       path: '/api/resource/Project',
       queryParameters: <String, String>{
         'fields': jsonEncode(['name', 'project_name', 'status']),
-        // در صورت نیاز می‌توانید فیلتر اضافه کنید:
-        // 'filters': jsonEncode([['Project', 'owner', '=', loggedUser]])
+        'limit_page_length': '100',
       },
     );
 
@@ -250,6 +258,64 @@ class ErpNextApi {
         return (data['data'] as Map).cast<String, dynamic>();
       }
       return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Create a new Task
+  static Future<Map<String, dynamic>> createTask(
+    String site,
+    String cookie, {
+    required String subject,
+    String? project,
+    String? status,
+    String? priority,
+    String? description,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final parsed = Uri.parse(site);
+    final uri = parsed.replace(path: '/api/resource/Task');
+
+    final client = HttpClient();
+    client.idleTimeout = timeout;
+
+    try {
+      final req = await client.openUrl('POST', uri);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      if (cookie.isNotEmpty) req.headers.set('cookie', cookie);
+
+      final taskData = <String, dynamic>{
+        'subject': subject,
+      };
+
+      if (project != null && project.isNotEmpty) {
+        taskData['project'] = project;
+      }
+      if (status != null && status.isNotEmpty) {
+        taskData['status'] = status;
+      }
+      if (priority != null && priority.isNotEmpty) {
+        taskData['priority'] = priority;
+      }
+      if (description != null && description.isNotEmpty) {
+        taskData['description'] = description;
+      }
+
+      req.add(utf8.encode(json.encode(taskData)));
+      final resp = await req.close().timeout(timeout);
+
+      final body = await utf8.decoder.bind(resp).join();
+
+      if (resp.statusCode != 200) {
+        throw HttpException('Server error ${resp.statusCode}: $body');
+      }
+
+      final data = json.decode(body);
+      if (data is Map && data['data'] is Map) {
+        return (data['data'] as Map).cast<String, dynamic>();
+      }
+      return <String, dynamic>{};
     } finally {
       client.close(force: true);
     }
