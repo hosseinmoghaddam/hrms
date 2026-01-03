@@ -8,6 +8,19 @@ class AppSettings {
   static const _lastProjectKey = 'last_timer_project';
   static const _lastTaskKey = 'last_timer_task';
   static const _lastActivityTypeKey = 'last_timer_activity_type';
+  static const _notificationEnabledKey = 'notification_enabled';
+
+  /// Save notification enabled preference
+  static Future<void> setNotificationEnabled(bool value) async {
+    await _storage.write(key: _notificationEnabledKey, value: value.toString());
+  }
+
+  /// Load notification enabled preference
+  static Future<bool> getNotificationEnabled() async {
+    final value = await _storage.read(key: _notificationEnabledKey);
+    // Default to true if not set
+    return value == null || value == 'true';
+  }
 
   /// Save reuse timer settings preference
   static Future<void> setReuseTimerSettings(bool value) async {

@@ -10,9 +10,15 @@ class TimerTaskHandler extends TaskHandler {
   DateTime? _startTime;
   double _totalHoursBeforeTimer = 0.0;
   bool _isTimerRunning = true;
+  int? _frozenTotalSeconds; // زمان ثابت شده وقتی تایمر متوقف است
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    await _loadData();
+    _updateNotification();
+  }
+
+  Future<void> _loadData() async {
     // Get start time
     final startTimeData = await FlutterForegroundTask.getData<String>(key: 'startTime');
     if (startTimeData != null) {
@@ -30,21 +36,28 @@ class TimerTaskHandler extends TaskHandler {
     final isRunningData = await FlutterForegroundTask.getData<String>(key: 'isTimerRunning');
     _isTimerRunning = isRunningData == 'true';
 
-    // Initial update
-    _updateNotification();
+    // Get frozen total seconds (when timer is stopped)
+    final frozenData = await FlutterForegroundTask.getData<String>(key: 'frozenTotalSeconds');
+    if (frozenData != null) {
+      _frozenTotalSeconds = int.tryParse(frozenData);
+    }
   }
 
   void _updateNotification() {
-    if (_startTime == null) return;
+    int totalSeconds;
 
-    // Calculate current timer elapsed
-    Duration currentElapsed = Duration.zero;
-    if (_isTimerRunning) {
-      currentElapsed = DateTime.now().difference(_startTime!);
+    if (_isTimerRunning && _startTime != null) {
+      // تایمر فعال است - زمان سپری‌شده را محاسبه کن
+      final currentElapsed = DateTime.now().difference(_startTime!);
+      totalSeconds = (_totalHoursBeforeTimer * 3600).round() + currentElapsed.inSeconds;
+    } else if (_frozenTotalSeconds != null) {
+      // تایمر متوقف است - زمان ثابت شده را نمایش بده
+      totalSeconds = _frozenTotalSeconds!;
+    } else {
+      // fallback
+      totalSeconds = (_totalHoursBeforeTimer * 3600).round();
     }
 
-    // Calculate total today (previous hours + current timer)
-    final totalSeconds = (_totalHoursBeforeTimer * 3600).round() + currentElapsed.inSeconds;
     final totalDuration = Duration(seconds: totalSeconds);
 
     final hours = totalDuration.inHours.toString().padLeft(2, '0');
@@ -64,9 +77,65 @@ class TimerTaskHandler extends TaskHandler {
     });
   }
 
+  Future<void> _stopTimerLocally() async {
+    if (!_isTimerRunning) return;
+
+    // محاسبه و ذخیره زمان کل تا این لحظه
+    if (_startTime != null) {
+      final currentElapsed = DateTime.now().difference(_startTime!);
+      _frozenTotalSeconds = (_totalHoursBeforeTimer * 3600).round() + currentElapsed.inSeconds;
+      await FlutterForegroundTask.saveData(key: 'frozenTotalSeconds', value: _frozenTotalSeconds.toString());
+    }
+
+    _isTimerRunning = false;
+    await FlutterForegroundTask.saveData(key: 'isTimerRunning', value: 'false');
+
+    // آپدیت دکمه‌ها
+    await FlutterForegroundTask.updateService(
+      notificationText: 'تایمر متوقف',
+      notificationButtons: [
+        const NotificationButton(id: 'start_timer', text: 'شروع تایمر'),
+        const NotificationButton(id: 'submit', text: 'ثبت'),
+      ],
+    );
+
+    _updateNotification();
+  }
+
+  Future<void> _startTimerLocally() async {
+    if (_isTimerRunning) return;
+
+    // اگر زمان ثابت شده داریم، آن را به totalHours تبدیل کن
+    if (_frozenTotalSeconds != null) {
+      _totalHoursBeforeTimer = _frozenTotalSeconds! / 3600.0;
+      await FlutterForegroundTask.saveData(key: 'totalHours', value: _totalHoursBeforeTimer.toString());
+    }
+
+    // زمان شروع جدید
+    _startTime = DateTime.now();
+    _isTimerRunning = true;
+    _frozenTotalSeconds = null;
+
+    await FlutterForegroundTask.saveData(key: 'startTime', value: _startTime!.toIso8601String());
+    await FlutterForegroundTask.saveData(key: 'isTimerRunning', value: 'true');
+    await FlutterForegroundTask.saveData(key: 'frozenTotalSeconds', value: '');
+
+    // آپدیت دکمه‌ها
+    await FlutterForegroundTask.updateService(
+      notificationText: 'تایمر فعال',
+      notificationButtons: [
+        const NotificationButton(id: 'complete', text: 'کامل'),
+        const NotificationButton(id: 'submit', text: 'ثبت'),
+      ],
+    );
+
+    _updateNotification();
+  }
+
   @override
   void onRepeatEvent(DateTime timestamp) {
-    _updateNotification();
+    // Reload data to get updated values
+    _loadData().then((_) => _updateNotification());
   }
 
   @override
@@ -81,7 +150,17 @@ class TimerTaskHandler extends TaskHandler {
 
   @override
   void onNotificationButtonPressed(String id) {
-    // Send button action to main app
+    // واکنش مستقیم به دکمه‌ها
+    switch (id) {
+      case 'complete':
+        _stopTimerLocally();
+        break;
+      case 'start_timer':
+        _startTimerLocally();
+        break;
+    }
+
+    // همچنین به اپ اصلی هم اطلاع بده
     FlutterForegroundTask.sendDataToMain({'action': id});
   }
 
@@ -209,9 +288,15 @@ class TimerNotificationService {
   static Future<bool> updateTimer({
     required double totalHoursBeforeTimer,
     required bool isTimerRunning,
+    DateTime? newStartTime,
   }) async {
     await FlutterForegroundTask.saveData(key: 'totalHours', value: totalHoursBeforeTimer.toString());
     await FlutterForegroundTask.saveData(key: 'isTimerRunning', value: isTimerRunning.toString());
+
+    // Update start time if provided (for new timer start)
+    if (newStartTime != null) {
+      await FlutterForegroundTask.saveData(key: 'startTime', value: newStartTime.toIso8601String());
+    }
 
     // Update buttons
     List<NotificationButton> buttons = [];

@@ -401,6 +401,10 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
   Future<void> _startNotificationIfNeeded() async {
     if (!_hasActiveTimesheet) return;
 
+    // Check if notification is enabled in settings
+    final notificationEnabled = await AppSettings.getNotificationEnabled();
+    if (!notificationEnabled) return;
+
     // Calculate start time for notification
     DateTime startTime;
     if (_useStartTimeForTimer && _timerStartTime != null) {
@@ -919,6 +923,15 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
           activityType: activityType,
         );
 
+        // Update notification to show timer started
+        if (TimerNotificationService.isRunning) {
+          await TimerNotificationService.updateTimer(
+            totalHoursBeforeTimer: _totalTodayHours,
+            isTimerRunning: true,
+            newStartTime: DateTime.now(),
+          );
+        }
+
         // Reload time logs list
         await _checkActiveTimesheet();
       }
@@ -957,13 +970,23 @@ class _TimePageState extends State<_TimePage> with TickerProviderStateMixin, Wid
         hours,
       );
 
+      final newTotalHours = _totalTodayHours + hours;
+
       setState(() {
         _isTimerRunning = false;
-        _totalTodayHours += hours;
+        _totalTodayHours = newTotalHours;
         _isLoading = false;
         _useStartTimeForTimer = false;
         _timerStartTime = null;
       });
+
+      // Update notification to show timer stopped
+      if (TimerNotificationService.isRunning) {
+        await TimerNotificationService.updateTimer(
+          totalHoursBeforeTimer: newTotalHours,
+          isTimerRunning: false,
+        );
+      }
 
       // Reload time logs list
       await _checkActiveTimesheet();

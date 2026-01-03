@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import '../services/app_settings.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -18,6 +19,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late ThemeMode _selectedThemeMode;
   bool _reuseTimerSettings = false;
+  bool _notificationEnabled = true;
 
   @override
   void initState() {
@@ -28,8 +30,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     final reuseSettings = await AppSettings.getReuseTimerSettings();
+    final notificationEnabled = await AppSettings.getNotificationEnabled();
     setState(() {
       _reuseTimerSettings = reuseSettings;
+      _notificationEnabled = notificationEnabled;
     });
   }
 
@@ -253,6 +257,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: Text(currentThemeText),
                     trailing: const Icon(Icons.arrow_back_ios, size: 16),
                     onTap: () => _showThemeBottomSheet(context),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // Notification section
+            Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text(
+                      'نوتیفیکیشن',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: Theme.of(context).primaryColor,
+                      ),
+                    ),
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.notifications_outlined),
+                    title: const Text('نمایش نوتیفیکیشن تایمر'),
+                    subtitle: const Text('نمایش تایمر در نوار وضعیت هنگام خروج از برنامه'),
+                    value: _notificationEnabled,
+                    onChanged: (value) async {
+                      if (value) {
+                        // Request notification permission when enabling
+                        final permission = await FlutterForegroundTask.checkNotificationPermission();
+                        if (permission != NotificationPermission.granted) {
+                          final result = await FlutterForegroundTask.requestNotificationPermission();
+                          if (result != NotificationPermission.granted) {
+                            // Permission denied, don't enable
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('برای نمایش نوتیفیکیشن، لطفاً دسترسی را فعال کنید'),
+                                ),
+                              );
+                            }
+                            return;
+                          }
+                        }
+                      }
+                      setState(() {
+                        _notificationEnabled = value;
+                      });
+                      await AppSettings.setNotificationEnabled(value);
+                    },
                   ),
                 ],
               ),
