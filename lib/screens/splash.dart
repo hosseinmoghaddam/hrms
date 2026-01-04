@@ -110,10 +110,10 @@ class _SplashScreenState extends State<SplashScreen> {
                   ),
                 ],
               ),
-              child: Icon(
-                Icons.business_center,
-                color: Colors.blue.shade700,
-                size: 50,
+              child: Image.asset(
+                'assets/icon/efficient.png',
+                width: 50,
+                height: 50,
               ),
             ),
             const SizedBox(height: 24),

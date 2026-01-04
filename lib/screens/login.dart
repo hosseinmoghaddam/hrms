@@ -177,10 +177,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ],
                           ),
-                          child: Icon(
-                            Icons.business_center,
-                            color: primaryColor,
-                            size: 50,
+                          child: Image.asset(
+                            'assets/icon/efficient.png',
+                            width: 50,
+                            height: 50,
                           ),
                         ),
                         const SizedBox(height: 20),
@@ -234,34 +234,6 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               child: Row(
                             children: [
-                              // Protocol dropdown
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.language, color: hintColor, size: 20),
-                                    const SizedBox(width: 4),
-                                    DropdownButton<String>(
-                                      value: _protocol,
-                                      underline: const SizedBox(),
-                                      dropdownColor: cardColor,
-                                      style: TextStyle(color: textColor),
-                                      items: [
-                                        DropdownMenuItem(value: 'https', child: Text('https', style: TextStyle(color: textColor))),
-                                        DropdownMenuItem(value: 'http', child: Text('http', style: TextStyle(color: textColor))),
-                                      ],
-                                      onChanged: (v) {
-                                        if (v != null) setState(() => _protocol = v);
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                width: 1,
-                                height: 30,
-                                color: isDark ? Colors.grey.shade700 : Colors.grey.shade300,
-                              ),
                               // URL input
                               Expanded(
                                 child: TextFormField(
@@ -298,6 +270,34 @@ class _LoginScreenState extends State<LoginScreen> {
                                     }
                                   },
                                 ),
+                              ),
+                              // Protocol dropdown
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                child: Row(
+                                  children: [
+                                    const SizedBox(width: 4),
+                                    DropdownButton<String>(
+                                      value: _protocol,
+                                      underline: const SizedBox(),
+                                      dropdownColor: cardColor,
+                                      style: TextStyle(color: textColor),
+                                      items: [
+                                        DropdownMenuItem(value: 'https', child: Text('https', style: TextStyle(color: textColor))),
+                                        DropdownMenuItem(value: 'http', child: Text('http', style: TextStyle(color: textColor))),
+                                      ],
+                                      onChanged: (v) {
+                                        if (v != null) setState(() => _protocol = v);
+                                      },
+                                    ),
+                                    Icon(Icons.language, color: hintColor, size: 20),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                width: 1,
+                                height: 30,
+                                color: isDark ? Colors.grey.shade700 : Colors.grey.shade300,
                               ),
                             ],
                           ),
