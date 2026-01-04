@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 import '../services/erpnext_api.dart';
 import '../services/auth_storage.dart';
 import '../services/app_settings.dart';
 import '../services/timer_notification_service.dart';
+import '../services/date_settings.dart';
 import 'task_detail_screen.dart';
 import 'settings_screen.dart';
 import '../main.dart';
@@ -1820,12 +1822,34 @@ class _TasksPageState extends State<_TasksPage> {
                           Expanded(
                             child: GestureDetector(
                               onTap: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: expectedStartDate ?? DateTime.now(),
-                                  firstDate: DateTime(2020),
-                                  lastDate: expectedEndDate ?? DateTime(2100),
-                                );
+                                DateTime? picked;
+                                if (DateSettings.isJalali) {
+                                  // Use Persian date picker
+                                  final jalaliNow = Jalali.now();
+                                  final initialJalali = expectedStartDate != null
+                                      ? Jalali.fromDateTime(expectedStartDate!)
+                                      : jalaliNow;
+                                  final lastJalali = expectedEndDate != null
+                                      ? Jalali.fromDateTime(expectedEndDate!)
+                                      : Jalali(1450, 12, 29);
+                                  final pickedJalali = await showPersianDatePicker(
+                                    context: context,
+                                    initialDate: initialJalali,
+                                    firstDate: Jalali(1390, 1, 1),
+                                    lastDate: lastJalali,
+                                  );
+                                  if (pickedJalali != null) {
+                                    picked = pickedJalali.toDateTime();
+                                  }
+                                } else {
+                                  // Use Gregorian date picker
+                                  picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: expectedStartDate ?? DateTime.now(),
+                                    firstDate: DateTime(2020),
+                                    lastDate: expectedEndDate ?? DateTime(2100),
+                                  );
+                                }
                                 if (picked != null) {
                                   setModalState(() {
                                     expectedStartDate = picked;
@@ -1844,7 +1868,7 @@ class _TasksPageState extends State<_TasksPage> {
                                   ),
                                   controller: TextEditingController(
                                     text: expectedStartDate != null
-                                        ? '${expectedStartDate!.year}-${expectedStartDate!.month.toString().padLeft(2, '0')}-${expectedStartDate!.day.toString().padLeft(2, '0')}'
+                                        ? DateSettings.formatDate(expectedStartDate!)
                                         : '',
                                   ),
                                 ),
@@ -1855,12 +1879,37 @@ class _TasksPageState extends State<_TasksPage> {
                           Expanded(
                             child: GestureDetector(
                               onTap: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: expectedEndDate ?? (expectedStartDate ?? DateTime.now()),
-                                  firstDate: expectedStartDate ?? DateTime(2020),
-                                  lastDate: DateTime(2100),
-                                );
+                                DateTime? picked;
+                                if (DateSettings.isJalali) {
+                                  // Use Persian date picker
+                                  final jalaliNow = Jalali.now();
+                                  final initialJalali = expectedEndDate != null
+                                      ? Jalali.fromDateTime(expectedEndDate!)
+                                      : (expectedStartDate != null ? Jalali.fromDateTime(expectedStartDate!) : jalaliNow);
+                                  final firstJalali = expectedStartDate != null
+                                      ? Jalali.fromDateTime(expectedStartDate!)
+                                      : Jalali(1390, 1, 1);
+                                  final pickedJalali = await showPersianDatePicker(
+                                    context: context,
+                                    initialDate: initialJalali,
+                                    firstDate: firstJalali,
+                                    lastDate: Jalali(1450, 12, 29),
+                                    holidayConfig: const PersianHolidayConfig(
+                                        weekendDays: {7}
+                                    ),
+                                  );
+                                  if (pickedJalali != null) {
+                                    picked = pickedJalali.toDateTime();
+                                  }
+                                } else {
+                                  // Use Gregorian date picker
+                                  picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: expectedEndDate ?? (expectedStartDate ?? DateTime.now()),
+                                    firstDate: expectedStartDate ?? DateTime(2020),
+                                    lastDate: DateTime(2100),
+                                  );
+                                }
                                 if (picked != null) {
                                   setModalState(() {
                                     expectedEndDate = picked;
@@ -1879,7 +1928,7 @@ class _TasksPageState extends State<_TasksPage> {
                                   ),
                                   controller: TextEditingController(
                                     text: expectedEndDate != null
-                                        ? '${expectedEndDate!.year}-${expectedEndDate!.month.toString().padLeft(2, '0')}-${expectedEndDate!.day.toString().padLeft(2, '0')}'
+                                        ? DateSettings.formatDate(expectedEndDate!)
                                         : '',
                                   ),
                                 ),

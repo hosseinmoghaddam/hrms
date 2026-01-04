@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart';
 import '../services/erpnext_api.dart';
+import '../services/date_settings.dart';
 
 class TaskDetailScreen extends StatefulWidget {
   final String site;
@@ -264,8 +265,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   // Project & Details
                   _buildInfoCard('اطلاعات پروژه', Icons.folder_outlined, [
                     _buildFieldRow('پروژه', project),
-                    _buildFieldRow('تاریخ شروع', expStartDate),
-                    _buildFieldRow('تاریخ پایان', expEndDate),
+                    _buildFieldRow('تاریخ شروع', DateSettings.formatDateString(expStartDate)),
+                    _buildFieldRow('تاریخ پایان', DateSettings.formatDateString(expEndDate)),
                     _buildFieldRow('زمان تخمینی', expectedTime),
                     if (progress.isNotEmpty && progress != '0')
                       _buildFieldRow('پیشرفت', '$progress%'),

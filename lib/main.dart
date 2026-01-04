@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 import 'screens/splash.dart';
 import 'screens/login.dart';
 import 'screens/home.dart';
 import 'services/theme_storage.dart';
 import 'services/timer_notification_service.dart';
+import 'services/date_settings.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Initialize timer notification service
   await TimerNotificationService.init();
+
+  // Load date format settings
+  await DateSettings.load();
 
   runApp(MyApp(key: MyApp.appKey));
 }
@@ -32,21 +38,45 @@ class MyApp extends StatefulWidget {
   static ThemeMode getThemeMode() {
     return appKey.currentState?._themeMode ?? ThemeMode.system;
   }
+
+  /// Static method to change locale from anywhere in the app
+  static void setLocale(Locale locale) {
+    appKey.currentState?.setLocale(locale);
+  }
+
+  /// Static method to set locale based on date format
+  static void setLocaleFromDateFormat(bool isJalali) {
+    final locale = isJalali
+        ? const Locale('fa', 'IR')
+        : const Locale('en', 'US');
+    appKey.currentState?.setLocale(locale);
+  }
 }
 
 class _MyAppState extends State<MyApp> {
   ThemeMode _themeMode = ThemeMode.system;
+  Locale _locale = const Locale('fa', 'IR');
 
   @override
   void initState() {
     super.initState();
     _loadTheme();
+    _loadLocale();
   }
 
   Future<void> _loadTheme() async {
     final savedMode = await ThemeStorage.loadThemeMode();
     setState(() {
       _themeMode = savedMode;
+    });
+  }
+
+  Future<void> _loadLocale() async {
+    await DateSettings.load();
+    setState(() {
+      _locale = DateSettings.isJalali
+          ? const Locale('fa', 'IR')
+          : const Locale('en', 'US');
     });
   }
 
@@ -57,12 +87,31 @@ class _MyAppState extends State<MyApp> {
     ThemeStorage.saveThemeMode(mode);
   }
 
+  void setLocale(Locale locale) {
+    setState(() {
+      _locale = locale;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'HRMS',
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
+      locale: _locale,
+      supportedLocales: const [
+        Locale("fa", "IR"),
+        Locale("en", "US"),
+      ],
+      localizationsDelegates: const [
+        PersianMaterialLocalizations.delegate,
+        PersianCupertinoLocalizations.delegate,
+
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: ThemeData(
         brightness: Brightness.light,
         primarySwatch: Colors.blue,
