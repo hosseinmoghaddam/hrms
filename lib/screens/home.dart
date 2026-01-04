@@ -1640,9 +1640,12 @@ class _TasksPageState extends State<_TasksPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final subjectController = TextEditingController();
     final descriptionController = TextEditingController();
+    final expectedTimeController = TextEditingController();
     String? selectedProject;
     String selectedStatus = 'Open';
     String selectedPriority = 'Medium';
+    DateTime? expectedStartDate;
+    DateTime? expectedEndDate;
 
     List<Map<String, dynamic>> projects = [];
     bool isLoadingProjects = true;
@@ -1811,6 +1814,95 @@ class _TasksPageState extends State<_TasksPage> {
                         ],
                       ),
                       const SizedBox(height: 16),
+                      // Expected Start Date and Expected End Date row
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: expectedStartDate ?? DateTime.now(),
+                                  firstDate: DateTime(2020),
+                                  lastDate: expectedEndDate ?? DateTime(2100),
+                                );
+                                if (picked != null) {
+                                  setModalState(() {
+                                    expectedStartDate = picked;
+                                  });
+                                }
+                              },
+                              child: AbsorbPointer(
+                                child: TextFormField(
+                                  decoration: InputDecoration(
+                                    labelText: 'تاریخ شروع پیش‌بینی',
+                                    prefixIcon: const Icon(Icons.calendar_today),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                                  ),
+                                  controller: TextEditingController(
+                                    text: expectedStartDate != null
+                                        ? '${expectedStartDate!.year}-${expectedStartDate!.month.toString().padLeft(2, '0')}-${expectedStartDate!.day.toString().padLeft(2, '0')}'
+                                        : '',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: expectedEndDate ?? (expectedStartDate ?? DateTime.now()),
+                                  firstDate: expectedStartDate ?? DateTime(2020),
+                                  lastDate: DateTime(2100),
+                                );
+                                if (picked != null) {
+                                  setModalState(() {
+                                    expectedEndDate = picked;
+                                  });
+                                }
+                              },
+                              child: AbsorbPointer(
+                                child: TextFormField(
+                                  decoration: InputDecoration(
+                                    labelText: 'تاریخ پایان پیش‌بینی',
+                                    prefixIcon: const Icon(Icons.calendar_today),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                                  ),
+                                  controller: TextEditingController(
+                                    text: expectedEndDate != null
+                                        ? '${expectedEndDate!.year}-${expectedEndDate!.month.toString().padLeft(2, '0')}-${expectedEndDate!.day.toString().padLeft(2, '0')}'
+                                        : '',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      // Expected Time field
+                      TextField(
+                        controller: expectedTimeController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
+                          labelText: 'زمان پیش‌بینی (ساعت)',
+                          prefixIcon: const Icon(Icons.timer_outlined),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          hintText: 'مثال: 2.5',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       // Description field
                       TextField(
                         controller: descriptionController,
@@ -1840,6 +1932,22 @@ class _TasksPageState extends State<_TasksPage> {
                               return;
                             }
 
+                            // Parse expected time
+                            double? expectedTime;
+                            if (expectedTimeController.text.trim().isNotEmpty) {
+                              expectedTime = double.tryParse(expectedTimeController.text.trim());
+                            }
+
+                            // Format dates
+                            String? expStartDateStr;
+                            String? expEndDateStr;
+                            if (expectedStartDate != null) {
+                              expStartDateStr = '${expectedStartDate!.year}-${expectedStartDate!.month.toString().padLeft(2, '0')}-${expectedStartDate!.day.toString().padLeft(2, '0')}';
+                            }
+                            if (expectedEndDate != null) {
+                              expEndDateStr = '${expectedEndDate!.year}-${expectedEndDate!.month.toString().padLeft(2, '0')}-${expectedEndDate!.day.toString().padLeft(2, '0')}';
+                            }
+
                             try {
                               await ErpNextApi.createTask(
                                 widget.site!,
@@ -1851,6 +1959,9 @@ class _TasksPageState extends State<_TasksPage> {
                                 description: descriptionController.text.trim().isNotEmpty
                                     ? descriptionController.text.trim()
                                     : null,
+                                expectedStartDate: expStartDateStr,
+                                expectedEndDate: expEndDateStr,
+                                expectedTime: expectedTime,
                               );
 
                               if (context.mounted) {

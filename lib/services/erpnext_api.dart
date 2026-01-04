@@ -272,6 +272,9 @@ class ErpNextApi {
     String? status,
     String? priority,
     String? description,
+    String? expectedStartDate,
+    String? expectedEndDate,
+    double? expectedTime,
     Duration timeout = const Duration(seconds: 15),
   }) async {
     final parsed = Uri.parse(site);
@@ -300,6 +303,15 @@ class ErpNextApi {
       }
       if (description != null && description.isNotEmpty) {
         taskData['description'] = description;
+      }
+      if (expectedStartDate != null && expectedStartDate.isNotEmpty) {
+        taskData['exp_start_date'] = expectedStartDate;
+      }
+      if (expectedEndDate != null && expectedEndDate.isNotEmpty) {
+        taskData['exp_end_date'] = expectedEndDate;
+      }
+      if (expectedTime != null) {
+        taskData['expected_time'] = expectedTime;
       }
 
       req.add(utf8.encode(json.encode(taskData)));
